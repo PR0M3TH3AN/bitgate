@@ -20,12 +20,32 @@ or makes his key.
 | `topics-allowed` | a hashtag a strict feed is limited to | `bitportal:governance:topic-allow:v1` |
 | `topics-blocked` | a hashtag blocked | `bitportal:governance:topic-deny:v1` |
 | `words-blocked` | a word or phrase blocked | `bitportal:governance:word-deny:v1` |
+| `items-allowed` | an item allowed, where items are curated | `bitportal.items:governance:address-allow:v1` |
+| `items-blocked` | an item blocked | `bitportal.items:governance:address-deny:v1` |
+| `item-makers-allowed` | a maker whose items are allowed, where items are curated | `bitportal.items:governance:user-allow:v1` |
+| `item-makers-blocked` | a maker whose items are blocked | `bitportal.items:governance:user-deny:v1` |
+
+**Items** (NSWP-17, kind 37303) have their own namespace, `<namespace>.items`
+(`bitportal.items`), one per kind of thing.
+- **Allowed lists count only where items are curated.** The operator says where
+  the allowed lists are read. Where items aren't curated, everything not
+  blocked is allowed.
+- **A block beats an allow.** An item on both lists, or allowed but made by a
+  blocked maker, is blocked.
+- **`people-blocked` also blocks that person's items.** There is no fifth list
+  for it; readers apply it.
+- **If a list can't be read,** an allowed list that can't be read allows
+  nothing, and a blocked list that can't be read blocks nothing, as in BitFeed.
 
 How to give each entry:
 
 - **A world:** its coordinate `37300:<publisher's hex key>:<name>`, or its
   `naddr`.
-- **A person:** an `npub` or 64-character hex key.
+- **An item:** its coordinate `37303:<maker's hex key>:<name>`, or its
+  `naddr`. A world given to an item list, or an item to a world list, is
+  refused.
+- **A world's or item's name** is 1 to 128 characters, kept exactly.
+- **A person, or an item's maker:** an `npub` or 64-character hex key.
 - **A hashtag:** written without `#`, e.g. `nostr`.
 - **A word or phrase:** in quotes if it has a space, e.g. `"free money"`.
 - Hashtags and words are lowercased. Everything is stored in the wire form.
@@ -75,7 +95,9 @@ node packages/cli/src/bin.js lists remove worlds-blocked 37300:<publisher hex>:<
 ```
 
 For example: `lists add words-blocked "free money" …`,
-`lists add people-blocked npub1… …`, `lists add topics-blocked spam …`.
+`lists add people-blocked npub1… …`, `lists add topics-blocked spam …`,
+`lists add items-blocked 37303:<maker hex>:<item name> …`,
+`lists add item-makers-blocked npub1… …`.
 
 ### The key file
 
@@ -93,7 +115,7 @@ For example: `lists add words-blocked "free money" …`,
 | `--operator <npub\|hex>` | whose lists. `show` needs it; `add` and `remove` can take it from the key file |
 | `--yes` | sign and send. Without it, only show what would change |
 | `--new` | start a list that doesn't exist yet |
-| `--namespace <name>` | default `bitportal` |
+| `--namespace <name>` | default `bitportal`; the item lists use `<name>.items` |
 | `--relays <urls>` | a comma list. The default is `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.snort.social`, `wss://nostr.mom`, always printed |
 | `--json` | print one JSON object instead of text |
 

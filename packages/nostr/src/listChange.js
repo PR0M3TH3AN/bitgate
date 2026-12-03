@@ -22,6 +22,9 @@ import { decodeTermList, normalizeTerm } from "./termLists.js";
 /** An NSWP world announcement's kind. */
 const WORLD_KIND = 37300;
 
+/** An NSWP item's kind (NSWP-17). */
+const ITEM_KIND = 37303;
+
 /** How far ahead of the reader's clock a copy may be dated and still be chosen. */
 export const LIST_MAX_FUTURE_SECONDS = 600;
 
@@ -30,23 +33,31 @@ export const LIST_MAX_FUTURE_SECONDS = 600;
  *
  * `worlds-allowed` is the host's NSWP-08 curation set (kind 30004, `d` = the
  * namespace, e.g. `bitportal`); every other list is an application-wide
- * governance list, `<namespace>:governance:<scope>:v1`.
+ * governance list, `<namespace><suffix>:governance:<scope>:v1`. The item
+ * lists live under the `.items` suffix (`bitportal.items`), one namespace per
+ * kind of thing, as BitUnlock's listings do. An address list takes entries of
+ * one kind only: worlds 37300, items 37303.
  *
- * @type {Readonly<Record<string, Readonly<{ kind: number, scope: string|null, tag: string, what: string }>>>}
+ * @typedef {{ kind: number, scope: string|null, tag: string, what: string, suffix: string, addressKind?: number, noun?: string }} OperatorList
+ * @type {Readonly<Record<string, Readonly<OperatorList>>>}
  */
 export const OPERATOR_LISTS = Object.freeze({
-  "worlds-allowed": Object.freeze({ kind: CURATION_SET_KIND, scope: null, tag: "a", what: "worlds shown" }),
-  "worlds-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "worlds blocked" }),
-  "people-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "people allowed" }),
-  "people-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "people blocked" }),
-  "topics-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-allow", tag: "t", what: "hashtags allowed" }),
-  "topics-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-deny", tag: "t", what: "hashtags blocked" }),
-  "words-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "word-deny", tag: "word", what: "words blocked" }),
+  "worlds-allowed": Object.freeze({ kind: CURATION_SET_KIND, scope: null, tag: "a", what: "worlds shown", suffix: "", addressKind: WORLD_KIND, noun: "world" }),
+  "worlds-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "worlds blocked", suffix: "", addressKind: WORLD_KIND, noun: "world" }),
+  "people-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "people allowed", suffix: "" }),
+  "people-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "people blocked (their items too)", suffix: "" }),
+  "topics-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-allow", tag: "t", what: "hashtags allowed", suffix: "" }),
+  "topics-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "topic-deny", tag: "t", what: "hashtags blocked", suffix: "" }),
+  "words-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "word-deny", tag: "word", what: "words blocked", suffix: "" }),
+  "items-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "address-allow", tag: "a", what: "items allowed (read only where items are curated)", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
+  "items-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "items blocked", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
+  "item-makers-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "item makers allowed (read only where items are curated)", suffix: ".items" }),
+  "item-makers-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "item makers blocked", suffix: ".items" }),
 });
 
 /**
  * @param {string} word
- * @returns {Readonly<{ kind: number, scope: string|null, tag: string, what: string }>}
+ * @returns {Readonly<OperatorList>}
  */
 function listOf(word) {
   const list = Object.hasOwn(OPERATOR_LISTS, word) ? OPERATOR_LISTS[word] : undefined;
@@ -70,16 +81,17 @@ export function operatorListAddress(word, { namespace, operator }) {
   if (typeof operator !== "string" || !/^[0-9a-f]{64}$/.test(operator)) {
     throw new TypeError("The operator must be a 64-character lowercase hex pubkey");
   }
-  const d = list.scope ? `${namespace}:governance:${list.scope}:v1` : namespace;
+  const d = list.scope ? `${namespace}${list.suffix}:governance:${list.scope}:v1` : namespace;
   return { kind: list.kind, d, filter: { kinds: [list.kind], authors: [operator], "#d": [d] } };
 }
 
 /**
  * Turn what a person typed into the entry exactly as the list stores it.
  *
- * Worlds: a coordinate `37300:<hex>:<name>` or an `naddr` of kind 37300; the
- * name is kept exactly. People: an npub or hex key. Hashtags and words:
- * BitGate's term rules (`normalizeTerm`).
+ * Worlds and items: a coordinate `<kind>:<hex>:<name>` or an `naddr`, of the
+ * list's own kind only (worlds 37300, items 37303); the name is 1 to 128
+ * characters with no control characters, kept exactly. People: an npub or
+ * hex key. Hashtags and words: BitGate's term rules (`normalizeTerm`).
  *
  * @param {string} word
  * @param {unknown} input
@@ -104,20 +116,19 @@ export function normalizeListEntry(word, input) {
     } else {
       const match = /^(\d+):([0-9a-f]{64}):(.+)$/s.exec(input);
       if (!match) {
-        throw new TypeError("A world is a coordinate 37300:<64 lowercase hex>:<name>, or an naddr");
+        throw new TypeError(`A${list.noun === "item" ? "n item" : " world"} is a coordinate ${list.addressKind}:<64 lowercase hex>:<name>, or an naddr`);
       }
       kind = Number(match[1]);
       pubkey = match[2];
       identifier = match[3];
     }
-    if (kind !== WORLD_KIND) {
-      throw new TypeError(`A world is kind ${WORLD_KIND}, not ${kind}`);
+    if (kind !== list.addressKind) {
+      throw new TypeError(`A${list.noun === "item" ? "n item" : " world"} is kind ${list.addressKind}, not ${kind}`);
     }
-    // eslint-disable-next-line no-control-regex
-    if (!identifier || /[\u0000-\u001f\u007f]/.test(identifier) || identifier.length > 128) {
-      throw new TypeError("A world's name is 1 to 128 characters with no control characters");
+    if (!isAddressName(identifier)) {
+      throw new TypeError(`A${list.noun === "item" ? "n item" : " world"}'s name is 1 to 128 characters with no control characters`);
     }
-    return `${WORLD_KIND}:${pubkey}:${identifier}`;
+    return `${list.addressKind}:${pubkey}:${identifier}`;
   }
   if (list.tag === "p") {
     const hex = normalizePubkeyInput(input);
@@ -135,6 +146,17 @@ export function normalizeListEntry(word, input) {
     );
   }
   return term;
+}
+
+/**
+ * Whether a world's or item's `d` is one a list holds: 1 to 128 characters
+ * (JavaScript string length), no control characters, never trimmed.
+ * @param {unknown} identifier
+ * @returns {identifier is string}
+ */
+function isAddressName(identifier) {
+  // eslint-disable-next-line no-control-regex
+  return typeof identifier === "string" && identifier.length > 0 && identifier.length <= 128 && !/[\u0000-\u001f\u007f]/.test(identifier);
 }
 
 /**
@@ -190,11 +212,12 @@ function entryValue(word, value) {
     return null;
   }
   if (list.tag === "a") {
+    // Only addresses of the list's own kind count, written back in one form.
     const match = /^(\d+):([0-9a-f]{64}):(.+)$/s.exec(value);
-    if (!match || Number(match[1]) !== WORLD_KIND && list.kind === CURATION_SET_KIND) {
+    if (!match || Number(match[1]) !== list.addressKind || !isAddressName(match[3])) {
       return null;
     }
-    return list.kind === CURATION_SET_KIND ? `${WORLD_KIND}:${match[2]}:${match[3]}` : value;
+    return `${list.addressKind}:${match[2]}:${match[3]}`;
   }
   if (list.tag === "p") {
     return /^[0-9a-f]{64}$/.test(value) ? value : null;

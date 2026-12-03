@@ -61,6 +61,28 @@ export const NAMED_LISTS = Object.freeze({
     scope: "user-deny",
     answers: "Is this person blocked from selling and from being paid?",
   }),
+  // Items (NSWP-17, kind 37303): the portal operator's lists, one namespace
+  // per kind of thing. Names given by the orchestrator, 2026-12-03.
+  "items-allowed": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "address-allow",
+    answers: "Is this item on the curated list? (Read only where items are curated.)",
+  }),
+  "items-blocked": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "address-deny",
+    answers: "Is this item blocked?",
+  }),
+  "item-makers-allowed": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "user-allow",
+    answers: "Are this maker's items on the curated list? (Read only where items are curated.)",
+  }),
+  "item-makers-blocked": Object.freeze({
+    namespace: "bitportal.items",
+    scope: "user-deny",
+    answers: "Are this maker's items blocked?",
+  }),
 });
 
 /**
@@ -125,6 +147,23 @@ export const LISTING_COORDINATE = /^30078:([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255}
 export function parseListingCoordinate(value) {
   const match = typeof value === "string" ? LISTING_COORDINATE.exec(value) : null;
   return match ? { type: "address", kind: "30078", pubkey: match[1], identifier: match[2] } : null;
+}
+
+/**
+ * An item's coordinate (NSWP-17): `37303:<64 lowercase hex>:<name>`, the name
+ * 1 to 128 characters (JavaScript string length) with no control characters,
+ * kept exactly. Only the first two colons separate fields.
+ */
+export const ITEM_COORDINATE = /^37303:([0-9a-f]{64}):([^\u0000-\u001f\u007f]{1,128})$/su;
+
+/**
+ * Parse an item coordinate by {@link ITEM_COORDINATE}. The name is kept exactly.
+ * @param {unknown} value
+ * @returns {import('@bitgate/core').AddressTarget|null}
+ */
+export function parseItemCoordinate(value) {
+  const match = typeof value === "string" ? ITEM_COORDINATE.exec(value) : null;
+  return match && match[2].length <= 128 ? { type: "address", kind: "37303", pubkey: match[1], identifier: match[2] } : null;
 }
 
 /** @type {Map<string, string>} */
@@ -193,6 +232,8 @@ export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
   }
   const definition = NAMED_LISTS[name];
   const isListingList = definition.scope === "address-allow" || definition.scope === "address-deny";
+  // Each address list holds one kind of thing: BitUnlock's listings, or the portal's items.
+  const parseAddress = definition.namespace === "bitportal.items" ? parseItemCoordinate : parseListingCoordinate;
   const tagName = isListingList ? "a" : "p";
   const values = getTags(/** @type {NostrEvent} */ (event), tagName).map((tag) => tag[1]);
   /** @type {Map<string, GovernanceTarget>} */
@@ -200,7 +241,7 @@ export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
   let skipped = 0;
   for (const value of values) {
     const target = isListingList
-      ? parseListingCoordinate(value)
+      ? parseAddress(value)
       : typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
         ? /** @type {GovernanceTarget} */ ({ type: "user", pubkey: value })
         : null;
