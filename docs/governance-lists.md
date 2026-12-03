@@ -379,8 +379,9 @@ two always agree:
 - **A block beats an allow.**
 - **The portal's `people-blocked`** (`bitportal:governance:user-deny:v1`, the
   list `bitgate lists` writes) also blocks that person's items. There is no
-  fifth list; readers apply it. This is not BitUnlock's `people-blocked`
-  above (`bitunlock.people`).
+  fifth list; readers apply it. In this vocabulary it is named
+  `portal-people-blocked`, because `people-blocked` here is BitUnlock's
+  (`bitunlock.people`). The command's word stays `people-blocked`.
 - **When a list can't be read:** an allowed list allows nothing, and a blocked
   list blocks nothing.
 - **Who reads them:** BitFeed (`resolveAccess`) and BitPortal, where BitPortal is
@@ -395,6 +396,26 @@ dimension:
 | `may-be-paid` | `payees`, `people-blocked` | denied |
 | `may-sell-listing` | `listings-blocked`, `people-blocked` (through the listing's seller) | allowed unless blocked |
 | `may-sell-listing-curated` | `listings-allowed`, `listings-blocked`, `people-blocked` | denied (see below) |
+| `item-shown` | `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | shown unless blocked |
+| `item-shown-curated` | `items-allowed`, `item-makers-allowed`, `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | hidden |
+
+**The item decisions answer on visibility** (allow or hide), not
+transaction. They follow BitFeed's `access.lists` on two edges, pinned in
+the vectors so both readers agree:
+
+- **A people-block never applies to an operator,** meaning the root's
+  protected keys. An operator on the portal's `people-blocked` still has their
+  items shown.
+- **Under curated, an operator's own items pass as allowed,** listed or not.
+
+**Under curated,** an item is shown only if it or its maker is allowed, and it
+isn't blocked: a block beats an allow, including a maker's or a person's
+block.
+
+**Open (asked of the orchestrator, 2026-12-03):** BitGate's protection is
+wider than these two edges. No administrative denial applies to anything a
+protected key authored, so `items-blocked` cannot block an operator's own
+item. The vectors leave that case out until it is agreed with BitFeed.
 
 - **Blocked beats allowed** in every decision.
 - **The root is never gated.**
@@ -559,6 +580,9 @@ used:
 - The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
   `item-makers-blocked`, the namespace `bitportal.items` and their `d`
   strings were given by the orchestrator on 2026-12-03.
+- The item decisions `item-shown` and `item-shown-curated`, and the
+  vocabulary name `portal-people-blocked` for
+  `bitportal:governance:user-deny:v1`, were given on 2026-12-03.
 - The term scopes `topic-deny`, `topic-allow` and `word-deny`, with the `t`
   and `word` tags NIP-51 already uses, were asked for by the BitPortal
   orchestrator for BitFeed on 2026-12-02.

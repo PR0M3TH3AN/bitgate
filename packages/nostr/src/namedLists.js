@@ -83,6 +83,15 @@ export const NAMED_LISTS = Object.freeze({
     scope: "user-deny",
     answers: "Are this maker's items blocked?",
   }),
+  // The portal's own people-blocked (bitportal:governance:user-deny:v1), the
+  // list `bitgate lists` writes as `people-blocked`. Named apart here because
+  // `people-blocked` in this vocabulary is BitUnlock's. It also blocks that
+  // person's items.
+  "portal-people-blocked": Object.freeze({
+    namespace: "bitportal",
+    scope: "user-deny",
+    answers: "Is this person blocked on the portal (their items too)?",
+  }),
 });
 
 /**
@@ -96,6 +105,19 @@ export const NAMED_DECISIONS = Object.freeze({
   "may-be-paid": Object.freeze(["payees", "people-blocked"]),
   "may-sell-listing": Object.freeze(["listings-blocked", "people-blocked"]),
   "may-sell-listing-curated": Object.freeze(["listings-allowed", "listings-blocked", "people-blocked"]),
+  // Items (the portal operator's lists). Answered on visibility; a block
+  // beats an allow, a people-block reaches a person's items, and no
+  // people-block applies to an operator (the root's protected keys).
+  "item-shown": Object.freeze(["items-blocked", "item-makers-blocked", "portal-people-blocked"]),
+  // Curated: an item is shown only if it, or its maker, is allowed and it is
+  // not blocked. An operator's own items pass as allowed.
+  "item-shown-curated": Object.freeze([
+    "items-allowed",
+    "item-makers-allowed",
+    "items-blocked",
+    "item-makers-blocked",
+    "portal-people-blocked",
+  ]),
 });
 
 /**
