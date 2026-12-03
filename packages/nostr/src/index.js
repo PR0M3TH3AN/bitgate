@@ -151,3 +151,11 @@ export {
   readLabelContributions,
   resolveVerifiedRoster,
 } from "./verified.js";
+export {
+  TERM_MAX_LENGTH,
+  TERM_SCOPES,
+  decodeTermList,
+  encodeTermList,
+  normalizeTerm,
+  resolveTermLists,
+} from "./termLists.js";
