@@ -145,6 +145,8 @@ export {
   namedListIdentifier,
   namedListOf,
   parseListingCoordinate,
+  parseItemCoordinate,
+  ITEM_COORDINATE,
   readNamedList,
   resolveNamedLists,
 } from "./namedLists.js";

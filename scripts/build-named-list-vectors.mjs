@@ -39,6 +39,7 @@ const BOB = person(2);
 const CAROL = person(3);
 const DAVE = person(4);
 const listing = (/** @type {string} */ seller, /** @type {string} */ name) => `30078:${seller}:${name}`;
+const item = (/** @type {string} */ maker, /** @type {string} */ name) => `37303:${maker}:${name}`;
 /** A template with tags added as written, valid or not. */
 const withRawTags = (/** @type {{ kind: number, content: string, tags: string[][] }} */ template, /** @type {string[][]} */ tags) => ({
   ...template,
@@ -83,6 +84,19 @@ export function buildNamedVectors() {
     ]), CURATOR_SK),
     strangerSellers: sign(encodeNamedList("sellers", users(DAVE)), STRANGER_SK),
     notNamed: sign({ kind: 30078, content: "", tags: [["d", "bitunlock:governance:user-allow:v1"], ["p", DAVE]] }, CURATOR_SK),
+    // The portal operator's item lists (NSWP-17 items, kind 37303), signed by the root.
+    itemsAllowed: sign(encodeNamedList("items-allowed", [address(item(ALICE, "lantern"))]), ROOT_SK),
+    itemsBlocked: sign(withRawTags(encodeNamedList("items-blocked", [address(item(ALICE, "old-book"))]), [
+      // Kept: colons and spaces are part of the name, never trimmed.
+      ["a", item(ALICE, "name: with colon ")],
+      // Skipped, each counted: a world, a listing, a 129-character name, a control character.
+      ["a", `37300:${ALICE}:home`],
+      ["a", listing(ALICE, "song-1")],
+      ["a", item(ALICE, "x".repeat(129))],
+      ["a", item(ALICE, "tab\there")],
+    ]), ROOT_SK),
+    itemMakersAllowed: sign(encodeNamedList("item-makers-allowed", users(CAROL)), ROOT_SK),
+    itemMakersBlocked: sign(encodeNamedList("item-makers-blocked", users(DAVE)), ROOT_SK),
   };
   // Relays can return anything; a reader drops what fails its signature check.
   events.tamperedPayees = { ...events.payees, created_at: CREATED_AT + 60, tags: [...events.payees.tags, ["p", DAVE]] };
@@ -95,6 +109,12 @@ export function buildNamedVectors() {
     { name: "listings-blocked", note: "Entries are read by BitUnlock's listing rule exactly; anything else is skipped and counted.",
       event: "listingsBlocked", expect: { ok: true, list: "listings-blocked", scope: "address-deny",
         entries: [listing(ALICE, "song-2"), listing(ALICE, "song:remix"), listing(ALICE, "my song "), listing(ALICE, "x".repeat(256))].sort(), skipped: 5 } },
+    { name: "items-allowed", event: "itemsAllowed", expect: { ok: true, list: "items-allowed", scope: "address-allow", entries: [item(ALICE, "lantern")] } },
+    { name: "items-blocked", note: "Items only (kind 37303), names kept exactly; a world, a listing, an over-long name and a control character are skipped and counted.",
+      event: "itemsBlocked", expect: { ok: true, list: "items-blocked", scope: "address-deny",
+        entries: [item(ALICE, "old-book"), item(ALICE, "name: with colon ")].sort(), skipped: 4 } },
+    { name: "item-makers-allowed", event: "itemMakersAllowed", expect: { ok: true, list: "item-makers-allowed", scope: "user-allow", entries: [CAROL] } },
+    { name: "item-makers-blocked", event: "itemMakersBlocked", expect: { ok: true, list: "item-makers-blocked", scope: "user-deny", entries: [DAVE] } },
     { name: "a-stranger-can-publish-a-named-list", note: "It reads; it just counts for nothing without the capability (see decisions).",
       event: "strangerSellers", expect: { ok: true, list: "sellers", scope: "user-allow", entries: [DAVE] } },
     { name: "not-in-the-vocabulary", note: "An application-wide list whose d is not a named list's.",

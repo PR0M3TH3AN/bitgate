@@ -7,6 +7,23 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — the operator's lists for items
+
+- **Four lists** in namespace `bitportal.items` (NSWP-17 items, kind 37303):
+  `items-allowed`, `items-blocked`, `item-makers-allowed` and
+  `item-makers-blocked`, as `address-allow`, `address-deny`, `user-allow` and
+  `user-deny`. They are in the named-list vocabulary, with read vectors, and
+  in `bitgate lists show | add | remove`.
+- **Entries are items only:** `parseItemCoordinate`, `ITEM_COORDINATE`; names
+  are 1 to 128 characters, kept exactly. An address of another kind is
+  refused at `add` and skipped when read.
+- **The command's address lists now each take one kind:** worlds 37300, items
+  37303. `worlds-blocked` used to count any kind when read; every tag is still
+  kept when writing.
+- **Docs:** the allowed lists count only where items are curated; a block
+  beats an allow; the portal's `people-blocked` also blocks that person's
+  items.
+
 ### Added — `bitgate lists`: the operator keeps the portal's lists
 
 - **`@bitgate/cli`** (`packages/cli`, run as `node packages/cli/src/bin.js` or

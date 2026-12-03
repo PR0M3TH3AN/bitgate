@@ -363,6 +363,29 @@ two always agree:
 - **An entry that doesn't fit is skipped and counted** (`skipped`). The rest of
   the list stands.
 
+**Items** (the portal operator's lists, NSWP-17 items of kind 37303):
+
+| Name | `d` | An entry means |
+| --- | --- | --- |
+| `items-allowed` | `bitportal.items:governance:address-allow:v1` | this item is on the curated list (read only where items are curated) |
+| `items-blocked` | `bitportal.items:governance:address-deny:v1` | this item is blocked |
+| `item-makers-allowed` | `bitportal.items:governance:user-allow:v1` | this maker's items are on the curated list (read only where items are curated) |
+| `item-makers-blocked` | `bitportal.items:governance:user-deny:v1` | this maker's items are blocked |
+
+- **Entries are items only:** `^37303:[0-9a-f]{64}:<name>$`, where the name is
+  1 to 128 characters (JavaScript string length) with no control characters,
+  kept exactly (`parseItemCoordinate`, `ITEM_COORDINATE`). A world, a listing
+  or anything else in these lists is skipped and counted.
+- **A block beats an allow.**
+- **The portal's `people-blocked`** (`bitportal:governance:user-deny:v1`, the
+  list `bitgate lists` writes) also blocks that person's items. There is no
+  fifth list; readers apply it. This is not BitUnlock's `people-blocked`
+  above (`bitunlock.people`).
+- **When a list can't be read:** an allowed list allows nothing, and a blocked
+  list blocks nothing.
+- **Who reads them:** BitFeed (`resolveAccess`) and BitPortal, where BitPortal is
+  the operator. A world's own rule for items is separate (NSWP-17).
+
 **Which lists each decision reads.** Every answer is the **transaction**
 dimension:
 
@@ -533,6 +556,9 @@ used:
 - The named lists' four namespaces (`bitunlock.sellers`, `bitunlock.payees`,
   `bitunlock.listings`, `bitunlock.people`) and the `list-curator` role were
   given by the orchestrator on 2026-11-21.
+- The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
+  `item-makers-blocked`, the namespace `bitportal.items` and their `d`
+  strings were given by the orchestrator on 2026-12-03.
 - The term scopes `topic-deny`, `topic-allow` and `word-deny`, with the `t`
   and `word` tags NIP-51 already uses, were asked for by the BitPortal
   orchestrator for BitFeed on 2026-12-02.

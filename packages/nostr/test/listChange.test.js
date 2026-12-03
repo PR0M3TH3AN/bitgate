@@ -84,6 +84,10 @@ describe("normalizeListEntry", () => {
       "topics-allowed",
       "topics-blocked",
       "words-blocked",
+      "items-allowed",
+      "items-blocked",
+      "item-makers-allowed",
+      "item-makers-blocked",
     ]);
     expect(() => normalizeListEntry("everything", "x")).toThrow(TypeError);
     expect(operatorListAddress("worlds-allowed", { namespace: NS, operator: OPERATOR }).d).toBe("bitportal");
@@ -140,3 +144,44 @@ describe("planListChange and checkPlannedList", () => {
     expect(chosen.entries).toEqual([entry]);
   });
 });
+
+describe("item lists", () => {
+  const base = { namespace: NS, operator: OPERATOR, now: 1_764_700_000 };
+  const item = `37303:${MAKER}:brass-lantern`;
+
+  it("live under the namespace's .items suffix, with the given d strings", () => {
+    const d = (/** @type {string} */ word) => operatorListAddress(word, { namespace: NS, operator: OPERATOR }).d;
+    expect(d("items-allowed")).toBe("bitportal.items:governance:address-allow:v1");
+    expect(d("items-blocked")).toBe("bitportal.items:governance:address-deny:v1");
+    expect(d("item-makers-allowed")).toBe("bitportal.items:governance:user-allow:v1");
+    expect(d("item-makers-blocked")).toBe("bitportal.items:governance:user-deny:v1");
+    expect(operatorListAddress("items-blocked", { namespace: "otherportal", operator: OPERATOR }).d).toBe(
+      "otherportal.items:governance:address-deny:v1",
+    );
+    // people-blocked stays the portal's own list; it also blocks a person's items.
+    expect(d("people-blocked")).toBe("bitportal:governance:user-deny:v1");
+  });
+
+  it("take items of kind 37303 only, and makers as people", () => {
+    expect(normalizeListEntry("items-blocked", item)).toBe(item);
+    expect(normalizeListEntry("item-makers-blocked", encodeNpub(MAKER))).toBe(MAKER);
+    expect(() => normalizeListEntry("items-allowed", `37300:${MAKER}:home`)).toThrow(TypeError);
+    expect(() => normalizeListEntry("items-blocked", `37303:${MAKER}:${"x".repeat(129)}`)).toThrow(TypeError);
+    expect(() => normalizeListEntry("worlds-blocked", item)).toThrow(TypeError);
+  });
+
+  it("skip an address of another kind when read, and keep its tag when writing", () => {
+    const current = sign({
+      kind: 30078,
+      created_at: 1,
+      content: "",
+      tags: [["d", "bitportal.items:governance:address-deny:v1"], ["a", `37300:${MAKER}:home`], ["a", `37303:${MAKER}:old-book`]],
+    });
+    const plan = planListChange(current, { ...base, word: "items-blocked", op: "add", entry: item });
+    if (plan.status !== "changed") throw new Error("expected a change");
+    expect(plan.before).toEqual([`37303:${MAKER}:old-book`]);
+    expect(plan.after).toEqual([`37303:${MAKER}:old-book`, item]);
+    expect(plan.template.tags).toEqual([...current.tags, ["a", item]]);
+  });
+});
+

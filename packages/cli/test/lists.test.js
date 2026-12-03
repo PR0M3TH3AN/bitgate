@@ -275,6 +275,36 @@ describe("refusals", () => {
   });
 });
 
+describe("item lists", () => {
+  const ITEM = `37303:${MAKER}:brass-lantern`;
+
+  it("start items-blocked under bitportal.items, from an item's naddr", async () => {
+    const name = [...new TextEncoder().encode("brass-lantern")];
+    const tlv = [0, name.length, ...name, 2, 32, ...Buffer.from(MAKER, "hex"), 3, 4, 0, 0, 0x91, 0xb7];
+    const naddr = bech32Encode("naddr", /** @type {number[]} */ (convertBits(tlv, 8, 5, true)));
+    const r = await run(["lists", "add", "items-blocked", naddr, "--key-file", OPERATOR_KEY, "--yes", "--new"], { events: [] });
+    expect(r.code).toBe(0);
+    expect(/** @type {any} */ (r.published[0]).tags).toEqual([
+      ["d", "bitportal.items:governance:address-deny:v1"],
+      ["v", "1"],
+      ["client", "bitgate"],
+      ["scope", "address-deny"],
+      ["a", ITEM],
+    ]);
+  });
+
+  it("refuse a world in an item list, and an item in a world list", async () => {
+    expect((await run(["lists", "add", "items-allowed", WORLD, "--operator", OPERATOR])).code).toBe(2);
+    expect((await run(["lists", "add", "worlds-blocked", ITEM, "--operator", OPERATOR])).code).toBe(2);
+  });
+
+  it("block an item's maker by npub", async () => {
+    const r = await run(["lists", "add", "item-makers-blocked", encodeNpub(MAKER), "--operator", OPERATOR, "--new"], { events: [] });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("bitportal.items:governance:user-deny:v1");
+  });
+});
+
 describe("show", () => {
   it("lists what each list holds, with warnings, reading only", async () => {
     const r = await run(["lists", "show", "--operator", OPERATOR], {
