@@ -18,6 +18,11 @@ public API changes with it.
   counted.
 - **Not evaluated by the engine:** matching against content is the
   application's (BitFeed's). The application-wide reader ignores these scopes.
+- **The recommended matching rule** is in the spec, with examples:
+  - hashtags match a post's own `t` tags exactly;
+  - words match whole words only, on Unicode letter, mark and digit
+    boundaries, in lowercased, whitespace-collapsed, NFC text. So `ass` never
+    hides "class".
 - **Vectors:** `vectors/governance-lists/term-lists.json`.
 
 ### Added — `resolveNamedLists`: verify, then choose

@@ -455,12 +455,49 @@ For example, `d = bitportal:governance:topic-deny:v1`. There is no
 - **Matching is the application's.** These are content filters: on their own
   they name no person, event or address, so BitGate's engine doesn't evaluate
   them, and the application-wide reader (`decodeContribution`) ignores them.
-  BitFeed writes its matching rule as vectors of its own. BitGate's
-  recommendation:
-  - a hashtag matches a post's own `t` tags, each lowercased the same way,
-    exactly;
-  - a word matches the post's text, lowercased the same way, as a substring,
-    which is how NIP-51 mute words are commonly read.
+  BitFeed implements matching and pins it with vectors of its own. So that
+  every reader matches the same way, BitGate recommends the following.
+
+**Matching hashtags.** A `topic-*` entry matches a post's own `t` tags, each
+lowercased with `toLowerCase`, **exactly**. A hashtag written only in a post's
+text, with no `t` tag, is not matched by a topic list.
+
+**Matching words: whole words, not substrings.** A plain substring blocks
+innocent text: `ass` would hide "class" (the Scunthorpe problem). Instead:
+
+1. Prepare the post's text: lowercase it with `toLowerCase`, and collapse
+   every run of whitespace (spaces, tabs, newlines) into a single space.
+2. A `word-deny` entry matches where it occurs in that text with a word
+   boundary on each side. A boundary is the start or end of the text, or a
+   character that is not a letter, a combining mark or a digit in any script
+   (Unicode `\p{L}`, `\p{M}`, `\p{N}`).
+
+3. Compare in one Unicode form: normalize both the prepared text and the
+   entry to NFC (`.normalize("NFC")`) at match time. Without this, "école"
+   written with a separate combining accent would not match the entry
+   `école`. The list itself is never normalized; this applies only when
+   matching.
+
+The same rule as a JavaScript regular expression, with the entry escaped:
+
+```js
+new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRegExp(entry.normalize("NFC"))}(?![\\p{L}\\p{M}\\p{N}])`, "u")
+  .test(text.toLowerCase().replace(/\s+/gu, " ").normalize("NFC"));
+```
+
+| Entry | Text | Matches? | Why |
+| --- | --- | --- | --- |
+| `ass` | "What a class act" | no | inside "class" |
+| `ass` | "assess the passage" | no | inside other words |
+| `ass` | "Don't be an ASS!" | yes | lowercased; `!` is a boundary |
+| `ass` | "an ass-hat" | yes | `-` is a boundary |
+| `free money` | "Get FREE\nMONEY now" | yes | the newline collapses to a space |
+| `free money` | "carefree moneylender" | no | no boundary before `free` or after `money` |
+| `école` | "à l'école." | yes | `'` and `.` are boundaries, in any script |
+| `écol` | "à l'école." | no | `e` follows: a letter, not a boundary |
+| `42` | "answer: 42!" | yes | digits are word characters, `!` is not |
+| `42` | "4242" | no | a digit on each side |
+
 - **A block beats an allow.** A hashtag on both `topic-deny` and
   `topic-allow` is not shown.
 - **Entry, sales and payment stay with BitGate's own decisions,** never term
