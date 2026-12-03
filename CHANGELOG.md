@@ -7,6 +7,24 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — term lists: hashtags and words, for feeds
+
+- **Three new scopes** in the application-wide grammar: `topic-deny` (`t`),
+  `topic-allow` (`t`, optional) and `word-deny` (`word`), carrying the tags
+  NIP-51 mute lists use.
+- **API:** `decodeTermList`, `encodeTermList`, `normalizeTerm` and
+  `resolveTermLists`. The last checks signatures before choosing.
+- **Entries** are lowercased, never trimmed; malformed ones are skipped and
+  counted.
+- **Not evaluated by the engine:** matching against content is the
+  application's (BitFeed's). The application-wide reader ignores these scopes.
+- **The recommended matching rule** is in the spec, with examples:
+  - hashtags match a post's own `t` tags exactly;
+  - words match whole words only, on Unicode letter, mark and digit
+    boundaries, in lowercased, whitespace-collapsed, NFC text. So `ass` never
+    hides "class".
+- **Vectors:** `vectors/governance-lists/term-lists.json`.
+
 ### Added — `resolveNamedLists`: verify, then choose
 
 - Reads every named list from whatever relays returned. Signatures are
