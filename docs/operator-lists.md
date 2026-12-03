@@ -24,6 +24,12 @@ or makes his key.
 | `items-blocked` | an item blocked | `bitportal.items:governance:address-deny:v1` |
 | `item-makers-allowed` | a maker whose items are allowed, where items are curated | `bitportal.items:governance:user-allow:v1` |
 | `item-makers-blocked` | a maker whose items are blocked | `bitportal.items:governance:user-deny:v1` |
+| `shops` | a world that may be a shop | `bitunlock.shops:governance:address-allow:v1`, always, whatever `--namespace` says |
+
+**`shops`:** these worlds may be shops. Where a platform's terms say
+`br:shops bitgate:<root>`, a world on this list may be paid a share for what is
+sold in it. Being on it sells nothing and shows nothing by itself. Its entries
+are worlds (37300) only.
 
 **Items** (NSWP-17, kind 37303) have their own namespace, `<namespace>.items`
 (`bitportal.items`), one per kind of thing.

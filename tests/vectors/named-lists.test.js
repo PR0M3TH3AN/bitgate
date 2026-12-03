@@ -132,20 +132,33 @@ describe("the vocabulary", () => {
 });
 
 describe("listing coordinates", () => {
-  it("follow BitUnlock's rule exactly", () => {
+  it("keep every 30078 answer exactly as BitUnlock's rule gives it", () => {
     const seller = vectors.keys.people.alice;
     for (const name of ["a", "song:remix", "my song ", " leading space", "x".repeat(256), "tab\tinside"]) {
       expect(parseListingCoordinate(`30078:${seller}:${name}`)).toEqual({ type: "address", kind: "30078", pubkey: seller, identifier: name });
     }
+  });
+
+  it("take any addressable kind, 30000 to 39999, with the same name rule", () => {
+    const maker = vectors.keys.people.alice;
+    for (const kind of ["30000", "30023", "37300", "37303", "39999"]) {
+      expect(parseListingCoordinate(`${kind}:${maker}:hat`)).toEqual({ type: "address", kind, pubkey: maker, identifier: "hat" });
+    }
+  });
+
+  it("refuse everything else", () => {
+    const seller = vectors.keys.people.alice;
     for (const value of [
       `30078:${seller}:`,
       `30078:${seller}::song`,
       `30078:${seller}:${"x".repeat(257)}`,
       `30078:${seller}:two\nlines`,
       `30078:${seller}:carriage\rreturn`,
-      `30023:${seller}:song`,
       `30078:${seller.toUpperCase()}:song`,
       `030078:${seller}:song`,
+      `29999:${seller}:song`,
+      `40000:${seller}:song`,
+      `1:${seller}:song`,
       null,
     ]) {
       expect(parseListingCoordinate(value), String(value)).toBeNull();

@@ -44,6 +44,7 @@ Lists: ${Object.keys(OPERATOR_LISTS).join(", ")}
 Entries: a world as 37300:<hex>:<name> or an naddr; an item as 37303:<maker hex>:<name> or an naddr;
 a person (or an item's maker) as an npub or hex; a hashtag without #; a word or phrase.
 The item lists live under <namespace>.items (bitportal.items). people-blocked also blocks that person's items.
+shops (worlds that may be paid a share for what is sold in them) is always bitunlock.shops, the list BitUnlock reads.
 
 Without --yes, add and remove only show what would change: nothing is signed or sent.
 --key-file is read only by this process and never printed; it must not be readable by other users (chmod 600).`;

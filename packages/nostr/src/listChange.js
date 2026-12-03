@@ -38,7 +38,10 @@ export const LIST_MAX_FUTURE_SECONDS = 600;
  * kind of thing, as BitUnlock's listings do. An address list takes entries of
  * one kind only: worlds 37300, items 37303.
  *
- * @typedef {{ kind: number, scope: string|null, tag: string, what: string, suffix: string, addressKind?: number, noun?: string }} OperatorList
+ * `shops` lives in a fixed namespace, `bitunlock.shops`, the one BitUnlock
+ * reads, whatever --namespace says.
+ *
+ * @typedef {{ kind: number, scope: string|null, tag: string, what: string, suffix: string, fixedNamespace?: string, addressKind?: number, noun?: string }} OperatorList
  * @type {Readonly<Record<string, Readonly<OperatorList>>>}
  */
 export const OPERATOR_LISTS = Object.freeze({
@@ -53,6 +56,16 @@ export const OPERATOR_LISTS = Object.freeze({
   "items-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "items blocked", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
   "item-makers-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "item makers allowed (read only where items are curated)", suffix: ".items" }),
   "item-makers-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "item makers blocked", suffix: ".items" }),
+  shops: Object.freeze({
+    kind: CANONICAL_KIND,
+    scope: "address-allow",
+    tag: "a",
+    what: "worlds that may be shops (paid a share for what is sold in them); it sells and shows nothing by itself",
+    suffix: "",
+    fixedNamespace: "bitunlock.shops",
+    addressKind: WORLD_KIND,
+    noun: "world",
+  }),
 });
 
 /**
@@ -81,7 +94,7 @@ export function operatorListAddress(word, { namespace, operator }) {
   if (typeof operator !== "string" || !/^[0-9a-f]{64}$/.test(operator)) {
     throw new TypeError("The operator must be a 64-character lowercase hex pubkey");
   }
-  const d = list.scope ? `${namespace}${list.suffix}:governance:${list.scope}:v1` : namespace;
+  const d = list.scope ? `${list.fixedNamespace ?? namespace + list.suffix}:governance:${list.scope}:v1` : namespace;
   return { kind: list.kind, d, filter: { kinds: [list.kind], authors: [operator], "#d": [d] } };
 }
 

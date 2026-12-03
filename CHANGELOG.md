@@ -7,6 +7,23 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed — a listing may be any addressable kind; added `shops`
+
+- **`parseListingCoordinate` / `LISTING_COORDINATE` take kinds 30000 to
+  39999.** Under a platform the maker's own note is the listing: a hat
+  `37303:<maker>:<d>`, a paid world `37300:<key>:<d>`. The name rule is
+  BitUnlock's, unchanged, and every kind-30078 coordinate reads exactly as
+  before.
+- **`listings-blocked` and `listings-allowed` can now name one hat.** A
+  `30023` or other addressable coordinate in them, skipped before, now counts.
+- **`shops`:** a named list (`bitunlock.shops:governance:address-allow:v1`) of
+  worlds (37300) that may be shops, paid a share for what is sold in them where
+  a platform's terms say `br:shops bitgate:<root>`. It sells and shows nothing by
+  itself. It is in the vocabulary, the vectors and `bitgate lists` (always
+  `bitunlock.shops`).
+- **Docs and site:** `governance-lists.md`, `operator-lists.md`,
+  `shadow-comparison.md`, the README and the site's docs page.
+
 ### Docs — the site and README say what `next` does
 
 - **The site (`packages/site/public`):**
