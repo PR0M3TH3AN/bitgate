@@ -13,7 +13,11 @@ public API changes with it.
   list, an address block included. The orchestrator decided it on 2026-12-03,
   and BitFeed is matching it.
 - **Vectors:** an operator's own item on `items-blocked` is shown, open and
-  curated.
+  curated, and so is an operator's own world on `worlds-blocked`.
+- **`world-shown`** (a new decision, answered on visibility) and
+  **`worlds-blocked`** in the named-list vocabulary. A world's entries go
+  through `parseWorldCoordinate` (37300 only). A world is hidden when it, or
+  its publisher (the portal's `people-blocked`), is blocked.
 - **Docs:** an operator hides one of their own items or worlds by no longer
   offering or listing it. BitGate's extra `protected` keys have no equivalent
   in BitFeed's root.

@@ -13,8 +13,9 @@
 // docs/fleet.md, "Names given"). They are now an agreement between projects:
 // change one only after asking there, then regenerate the vectors.
 //
-// Worlds are not here: a host's list of worlds and a curator's starter set
-// are NSWP-08 curation sets (curationSets.js), read as they are.
+// Worlds allowed are not here: a host's list of worlds and a curator's
+// starter set are NSWP-08 curation sets (curationSets.js), read as they are.
+// Worlds blocked are (`worlds-blocked`), for the `world-shown` decision.
 
 import { DEFAULT_ROLE_CAPABILITIES } from "@bitgate/core";
 
@@ -87,6 +88,13 @@ export const NAMED_LISTS = Object.freeze({
   // list `bitgate lists` writes as `people-blocked`. Named apart here because
   // `people-blocked` in this vocabulary is BitUnlock's. It also blocks that
   // person's items.
+  // The portal's worlds blocked (NSWP world announcements, kind 37300): the
+  // same word and list `bitgate lists` writes as `worlds-blocked`.
+  "worlds-blocked": Object.freeze({
+    namespace: "bitportal",
+    scope: "address-deny",
+    answers: "Is this world blocked?",
+  }),
   "portal-people-blocked": Object.freeze({
     namespace: "bitportal",
     scope: "user-deny",
@@ -109,6 +117,9 @@ export const NAMED_DECISIONS = Object.freeze({
   // beats an allow, a people-block reaches a person's items, and no
   // people-block applies to an operator (the root's protected keys).
   "item-shown": Object.freeze(["items-blocked", "item-makers-blocked", "portal-people-blocked"]),
+  // Worlds: shown unless the world or its publisher is blocked; nothing an
+  // operator published can be blocked. Answered on visibility.
+  "world-shown": Object.freeze(["worlds-blocked", "portal-people-blocked"]),
   // Curated: an item is shown only if it, or its maker, is allowed and it is
   // not blocked. An operator's own items pass as allowed.
   "item-shown-curated": Object.freeze([
@@ -188,6 +199,23 @@ export function parseItemCoordinate(value) {
   return match && match[2].length <= 128 ? { type: "address", kind: "37303", pubkey: match[1], identifier: match[2] } : null;
 }
 
+/**
+ * A world's coordinate (NSWP-01): `37300:<64 lowercase hex>:<name>`, the name
+ * 1 to 128 characters (JavaScript string length) with no control characters,
+ * kept exactly.
+ */
+export const WORLD_COORDINATE = /^37300:([0-9a-f]{64}):([^\u0000-\u001f\u007f]{1,128})$/su;
+
+/**
+ * Parse a world coordinate by {@link WORLD_COORDINATE}. The name is kept exactly.
+ * @param {unknown} value
+ * @returns {import('@bitgate/core').AddressTarget|null}
+ */
+export function parseWorldCoordinate(value) {
+  const match = typeof value === "string" ? WORLD_COORDINATE.exec(value) : null;
+  return match && match[2].length <= 128 ? { type: "address", kind: "37300", pubkey: match[1], identifier: match[2] } : null;
+}
+
 /** @type {Map<string, string>} */
 const NAME_BY_D = new Map(Object.keys(NAMED_LISTS).map((name) => [namedListIdentifier(name), name]));
 
@@ -255,7 +283,12 @@ export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
   const definition = NAMED_LISTS[name];
   const isListingList = definition.scope === "address-allow" || definition.scope === "address-deny";
   // Each address list holds one kind of thing: BitUnlock's listings, or the portal's items.
-  const parseAddress = definition.namespace === "bitportal.items" ? parseItemCoordinate : parseListingCoordinate;
+  const parseAddress =
+    definition.namespace === "bitportal.items"
+      ? parseItemCoordinate
+      : definition.namespace === "bitportal"
+        ? parseWorldCoordinate
+        : parseListingCoordinate;
   const tagName = isListingList ? "a" : "p";
   const values = getTags(/** @type {NostrEvent} */ (event), tagName).map((tag) => tag[1]);
   /** @type {Map<string, GovernanceTarget>} */

@@ -397,9 +397,18 @@ dimension:
 | `may-sell-listing` | `listings-blocked`, `people-blocked` (through the listing's seller) | allowed unless blocked |
 | `may-sell-listing-curated` | `listings-allowed`, `listings-blocked`, `people-blocked` | denied (see below) |
 | `item-shown` | `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | shown unless blocked |
+| `world-shown` | `worlds-blocked`, `portal-people-blocked` | shown unless blocked |
 | `item-shown-curated` | `items-allowed`, `item-makers-allowed`, `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | hidden |
 
-**The item decisions answer on visibility** (allow or hide), not
+**Worlds blocked** are in the vocabulary too: `worlds-blocked`
+(`bitportal:governance:address-deny:v1`), the same word and list as the
+command's. Its entries are worlds only, `^37300:[0-9a-f]{64}:<name>$` with a
+name of 1 to 128 characters and no control characters, kept exactly
+(`parseWorldCoordinate`, `WORLD_COORDINATE`). A world is hidden when it, or
+its publisher (through the portal's `people-blocked`), is blocked. Worlds
+allowed stay in the NSWP-08 curation set, read as it is.
+
+**The item and world decisions answer on visibility** (allow or hide), not
 transaction. They follow BitFeed's `access.lists` on two edges, pinned in
 the vectors so both readers agree:
 
@@ -590,6 +599,8 @@ used:
 - The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
   `item-makers-blocked`, the namespace `bitportal.items` and their `d`
   strings were given by the orchestrator on 2026-12-03.
+- `worlds-blocked` in the vocabulary (the command's word and list) and the
+  decision `world-shown` were given on 2026-12-03.
 - The item decisions `item-shown` and `item-shown-curated`, and the
   vocabulary name `portal-people-blocked` for
   `bitportal:governance:user-deny:v1`, were given on 2026-12-03.
