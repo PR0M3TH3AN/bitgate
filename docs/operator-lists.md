@@ -102,6 +102,54 @@ For example: `lists add words-blocked "free money" …`,
 `lists add items-blocked 37303:<maker hex>:<item name> …`,
 `lists add item-makers-blocked npub1… …`.
 
+### Trying it on a test world
+
+Block a demo "bad" world, see it work, then undo it. Each step is one line
+from your BitGate checkout (on `next` until it is merged to `main`). Replace
+`<world>` with the world's coordinate `37300:<publisher hex>:<name>`, or its
+`naddr`.
+
+1. **Look first.** This is read-only and needs no key:
+
+   ```bash
+   node packages/cli/src/bin.js lists show worlds-blocked --operator <your npub>
+   ```
+
+   If it says `none yet`, the list doesn't exist; add `--new` in steps 2 and 3.
+
+2. **Dry run.** This shows the change and the relays, and signs and sends
+   nothing:
+
+   ```bash
+   node packages/cli/src/bin.js lists add worlds-blocked <world> --key-file <path to your key file>
+   ```
+
+3. **Do it.** The same line with `--yes`. It signs with your key, sends, and
+   shows each relay's answer:
+
+   ```bash
+   node packages/cli/src/bin.js lists add worlds-blocked <world> --key-file <path to your key file> --yes
+   ```
+
+4. **Check.** Run step 1 again: the world is listed. Readers that use the
+   list (BitFeed, and BitPortal once it applies it) now hide the world. A
+   world you published yourself can't be blocked, so test with one published
+   by another key.
+
+5. **Undo.** `remove`, a dry run first, then `--yes`:
+
+   ```bash
+   node packages/cli/src/bin.js lists remove worlds-blocked <world> --key-file <path to your key file>
+   node packages/cli/src/bin.js lists remove worlds-blocked <world> --key-file <path to your key file> --yes
+   ```
+
+   Removing writes a new copy of the list without that world, and readers take
+   the newest copy. The old copy may stay on some relays, but it no longer
+   counts.
+
+If a step refuses, it says why and changes nothing. See "What it refuses, and
+why" below.
+
 ### The key file
 
 - It holds one line: your `nsec`, or 64 hex characters.

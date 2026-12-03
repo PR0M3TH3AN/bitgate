@@ -7,6 +7,20 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Docs — the site and README say what `next` does
+
+- **The site (`packages/site/public`):**
+  - `docs.html` gains "Lists an operator keeps": the list words, the
+    `bitgate lists` command in three steps, and the shown-or-not decisions.
+    Its presets table gains `allowlist`.
+  - `index.html` gains a "Lists an operator keeps" card.
+  - The source links on all three pages point at `PR0M3TH3AN/bitgate`; they
+    still named the old repository.
+- **README:** a "Lists an operator keeps" section, and `@bitgate/cli` in the
+  package table.
+- **`docs/operator-lists.md`:** "Trying it on a test world": look, dry run,
+  `--yes`, check, undo with `remove`.
+
 ### Decided — nothing an operator authored can be blocked
 
 - **The rule:** nothing an operator (a root key) authored can be blocked by any
