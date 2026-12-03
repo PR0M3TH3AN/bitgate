@@ -305,6 +305,21 @@ describe("item lists", () => {
   });
 });
 
+describe("shops", () => {
+  it("starts bitunlock.shops with a world, and refuses an item", async () => {
+    const r = await run(["lists", "add", "shops", WORLD, "--key-file", OPERATOR_KEY, "--yes", "--new"], { events: [] });
+    expect(r.code).toBe(0);
+    expect(/** @type {any} */ (r.published[0]).tags).toEqual([
+      ["d", "bitunlock.shops:governance:address-allow:v1"],
+      ["v", "1"],
+      ["client", "bitgate"],
+      ["scope", "address-allow"],
+      ["a", WORLD],
+    ]);
+    expect((await run(["lists", "add", "shops", `37303:${MAKER}:hat`, "--operator", OPERATOR])).code).toBe(2);
+  });
+});
+
 describe("show", () => {
   it("lists what each list holds, with warnings, reading only", async () => {
     const r = await run(["lists", "show", "--operator", OPERATOR], {

@@ -292,8 +292,9 @@ node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> -
 
 It covers `worlds-allowed`, `worlds-blocked`, `people-allowed`,
 `people-blocked`, `topics-allowed`, `topics-blocked`, `words-blocked`,
-`items-allowed`, `items-blocked`, `item-makers-allowed` and
-`item-makers-blocked`. It reads before it writes, refuses rather than
+`items-allowed`, `items-blocked`, `item-makers-allowed`,
+`item-makers-blocked` and `shops` (worlds that may be paid a share for what is
+sold in them). It reads before it writes, refuses rather than
 overwrite a list it can't read, and never prints the key. See
 [docs/operator-lists.md](docs/operator-lists.md), which includes trying it on a
 test world.

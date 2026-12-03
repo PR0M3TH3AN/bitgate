@@ -107,7 +107,7 @@
       "sig": "fd367432e15793ec4d886d8f4d72e6dd77acb7f0e21a5cbab99af635f339328b6c776e818e39bbb72b90bf13d287914e5a9ef3446a5202c48efab6d5fcf4940d"
     },
     "listingsBlocked": {
-      "id": "7485d198a266abdf7e9edde5cab8d7016b5377373b5d981424dcc4cd97ab1083",
+      "id": "b4e5cbacc552e9331d28ddd3beb8c8ecf157cbd65b2ed920f30cc6b3d36024fb",
       "pubkey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
       "created_at": 1763700000,
       "kind": 30078,
@@ -120,14 +120,18 @@
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song:remix"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:my song "],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:hat"],
+        ["a","37300:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:paid-world"],
+        ["a","30023:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:an-article"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd::song"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:two\nlines"],
-        ["a","30023:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:an-article"],
-        ["a","30078:01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD:song-9"]
+        ["a","30078:01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD01CD:song-9"],
+        ["a","29999:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:too-low"],
+        ["a","40000:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:too-high"]
       ],
       "content": "",
-      "sig": "abb6429ed57b11331b8012eefa11e8f5e7662105993f0a8fa246d559ae08a5f62c12b917b97eff03d3e4c1dbf9e3cde6dab334d7dade6f57d4ac60ec77b25e89"
+      "sig": "17199c9aad00698f2739f5732875565f8b2d79bf3628800feb70cfb6b8b461309b61fee77d38b5556c15f247f361b39ec25567208b8b480299af8c2e7fe35f39"
     },
     "strangerSellers": {
       "id": "c9e39dbe77d1f57722e0b8153346d8eecce6ccb72f546ad1293ff5312998dd5d",
@@ -143,6 +147,24 @@
       ],
       "content": "",
       "sig": "55fce279b45a42d3d50ed289d0ea2f5e7b4a4197618cbe763cee6496a77e52b3070f76208c72a7c08d07464b40a2f3426ef3904b2fbc6f0fe62e021f744231d5"
+    },
+    "shops": {
+      "id": "039c5a2d2456c281a3517c6705b0a6a8d1f2501088830c1a804e63a6566860c7",
+      "pubkey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+      "created_at": 1763700000,
+      "kind": 30078,
+      "tags": [
+        ["d","bitunlock.shops:governance:address-allow:v1"],
+        ["v","1"],
+        ["client","bitgate"],
+        ["scope","address-allow"],
+        ["a","37300:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:market"],
+        ["a","37300:03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd:bazaar"],
+        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:hat"],
+        ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song-1"]
+      ],
+      "content": "",
+      "sig": "a582bd8c8125c77dea608abda0f6f55b89a36a1baef1d19666414a4c4d96bf1d0475e53ec31c3fa579447dc5e686b664a17d8a4fe35f629d1db4cda3aed7e8e1"
     },
     "notNamed": {
       "id": "9b81974774e12d3dae5fa4d6072dca480271df6187fd7dea26bf6dbf4100d528",
@@ -324,14 +346,26 @@
     },
     {
       "name": "listings-blocked",
-      "note": "Entries are read by BitUnlock's listing rule exactly; anything else is skipped and counted.",
+      "note": "A listing is any addressable kind 30000 to 39999 (a hat, a paid world, an article as well as 30078), its name by BitUnlock's rule exactly; anything else is skipped and counted.",
       "event": "listingsBlocked",
       "expect": {
         "ok": true,
         "list": "listings-blocked",
         "scope": "address-deny",
-        "entries": ["30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:my song ","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song-2","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song:remix","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
-        "skipped": 5
+        "entries": ["30023:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:an-article","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:my song ","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song-2","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song:remix","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","37300:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:paid-world","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:hat"],
+        "skipped": 6
+      }
+    },
+    {
+      "name": "shops",
+      "note": "Worlds that may be shops: kind 37300 only. Being on it sells nothing and shows nothing by itself.",
+      "event": "shops",
+      "expect": {
+        "ok": true,
+        "list": "shops",
+        "scope": "address-allow",
+        "entries": ["37300:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:market","37300:03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd:bazaar"],
+        "skipped": 2
       }
     },
     {
@@ -570,6 +604,38 @@
         "transaction": "allow"
       },
       "note": "A different listing: no trimming."
+    },
+    {
+      "decision": "may-sell-listing",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:hat",
+      "expect": {
+        "transaction": "deny"
+      },
+      "note": "A platform listing is the maker's own note: this one hat is on listings-blocked."
+    },
+    {
+      "decision": "may-sell-listing",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:scarf",
+      "expect": {
+        "transaction": "allow"
+      },
+      "note": "The same maker's other hat is not blocked."
+    },
+    {
+      "decision": "may-sell-listing",
+      "target": "37300:05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd:concert",
+      "expect": {
+        "transaction": "allow"
+      },
+      "note": "A paid world, not blocked."
+    },
+    {
+      "decision": "may-sell-listing",
+      "target": "37303:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:boots",
+      "expect": {
+        "transaction": "deny"
+      },
+      "note": "Its maker is on people-blocked."
     },
     {
       "decision": "may-sell-listing-curated",

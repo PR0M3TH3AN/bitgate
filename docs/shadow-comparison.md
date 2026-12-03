@@ -112,8 +112,10 @@ copy.
 - **The root.** BitGate's root is never gated, which matches
   `SUPER_ADMIN_PUBKEY` always being allowed. The authority is built from the
   root's role document with `NAMED_LIST_ROLES`.
-- **Listings** are matched by coordinate only, with BitUnlock's own rule
-  (`parseListingCoordinate`), never by event id.
+- **Listings** are matched by coordinate only, with BitUnlock's own name rule
+  (`parseListingCoordinate`), never by event id. A listing may be any
+  addressable kind (30000 to 39999), so a platform listing (a hat, a paid
+  world) is named by its own note.
 - **How the lists reach the Worker:**
   - The daily cron (or a more frequent scheduled refresh) reads the
     curator's named lists and the root's role document from

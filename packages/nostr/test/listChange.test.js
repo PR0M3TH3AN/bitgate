@@ -88,6 +88,7 @@ describe("normalizeListEntry", () => {
       "items-blocked",
       "item-makers-allowed",
       "item-makers-blocked",
+      "shops",
     ]);
     expect(() => normalizeListEntry("everything", "x")).toThrow(TypeError);
     expect(operatorListAddress("worlds-allowed", { namespace: NS, operator: OPERATOR }).d).toBe("bitportal");
@@ -182,6 +183,20 @@ describe("item lists", () => {
     expect(plan.before).toEqual([`37303:${MAKER}:old-book`]);
     expect(plan.after).toEqual([`37303:${MAKER}:old-book`, item]);
     expect(plan.template.tags).toEqual([...current.tags, ["a", item]]);
+  });
+});
+
+describe("shops", () => {
+  it("is always bitunlock.shops, the list BitUnlock reads, whatever the namespace", () => {
+    for (const namespace of ["bitportal", "otherportal"]) {
+      expect(operatorListAddress("shops", { namespace, operator: OPERATOR }).d).toBe("bitunlock.shops:governance:address-allow:v1");
+    }
+  });
+
+  it("takes worlds only", () => {
+    expect(normalizeListEntry("shops", `37300:${MAKER}:market`)).toBe(`37300:${MAKER}:market`);
+    expect(() => normalizeListEntry("shops", `37303:${MAKER}:hat`)).toThrow(TypeError);
+    expect(() => normalizeListEntry("shops", `30078:${MAKER}:song`)).toThrow(TypeError);
   });
 });
 
