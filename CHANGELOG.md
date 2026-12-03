@@ -7,6 +7,17 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Decided — nothing an operator authored can be blocked
+
+- **The rule:** nothing an operator (a root key) authored can be blocked by any
+  list, an address block included. The orchestrator decided it on 2026-12-03,
+  and BitFeed is matching it.
+- **Vectors:** an operator's own item on `items-blocked` is shown, open and
+  curated.
+- **Docs:** an operator hides one of their own items or worlds by no longer
+  offering or listing it. BitGate's extra `protected` keys have no equivalent
+  in BitFeed's root.
+
 ### Added — item decisions
 
 - **`item-shown`** (open: anything not blocked) and **`item-shown-curated`**

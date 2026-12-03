@@ -174,7 +174,7 @@
       "sig": "4747baeb98364117525405823d386ee68e8f8f52159b9e9d23cd2cf77610e8b04182831fade87137c2bdeebea4377e51f2c43eba8bdbae49c8ab9cfd19a11fff"
     },
     "itemsBlocked": {
-      "id": "34c3f6d222dcb5245ffb6aa980007fc45dc9396a97f2979c7ca44c120d5c458b",
+      "id": "be374d4281c2a2900265a596cd93396ed4eb25920c327b73be044e8066c8d442",
       "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
       "created_at": 1763700000,
       "kind": 30078,
@@ -185,6 +185,7 @@
         ["scope","address-deny"],
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book"],
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both"],
+        ["a","37303:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:operator-item"],
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon "],
         ["a","37300:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:home"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song-1"],
@@ -192,7 +193,7 @@
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:tab\there"]
       ],
       "content": "",
-      "sig": "07c42f3b4d6c7c058337bf115cc7742e377c6d0f0bd18fd43520d4b794f4af4e953fdddf48935968a6925200eb82244eead5a7be8fbeda67f09c0ec94c72ab56"
+      "sig": "851bad324f57fbc9fa6d19a353d53a5d92b6376b7fc084bcb98e5375b92384b8105fc8bc938fcf8a5da0cf95d5ecb12ffc8ed8f0cd64065e7412281eea8d2edb"
     },
     "itemMakersAllowed": {
       "id": "16f29333b722cb4d4fc8b560f0333b38ba8f1410da175ead91a5be27e57f29c8",
@@ -334,7 +335,7 @@
         "ok": true,
         "list": "items-blocked",
         "scope": "address-deny",
-        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon ","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book"],
+        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon ","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book","37303:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:operator-item"],
         "skipped": 4
       }
     },
@@ -615,7 +616,7 @@
       "expect": {
         "visibility": "allow"
       },
-      "note": "The operator is on people-blocked, but a people-block never applies to an operator."
+      "note": "Nothing an operator authored can be blocked: this item is on items-blocked and the operator on people-blocked, and it is shown."
     },
     {
       "decision": "item-shown-curated",
@@ -671,7 +672,15 @@
       "expect": {
         "visibility": "allow"
       },
-      "note": "Curated, not listed, but an operator's own items pass as allowed."
+      "note": "Curated and not allowed, yet blocked by item and by person: an operator's own item passes all the same."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:unlisted",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "Curated, not listed, not blocked: an operator's own items pass as allowed."
     }
   ]
 }

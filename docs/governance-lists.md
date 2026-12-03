@@ -412,10 +412,20 @@ the vectors so both readers agree:
 isn't blocked: a block beats an allow, including a maker's or a person's
 block.
 
-**Open (asked of the orchestrator, 2026-12-03):** BitGate's protection is
-wider than these two edges. No administrative denial applies to anything a
-protected key authored, so `items-blocked` cannot block an operator's own
-item. The vectors leave that case out until it is agreed with BitFeed.
+**Nothing an operator authored can be blocked by any list,** an address
+block included. An operator's own item stays shown even when it is on
+`items-blocked`, and the vectors pin this. The orchestrator decided it on
+2026-12-03, and BitFeed is being brought to the same rule. An operator who
+doesn't want one of their own items or worlds shown stops offering or listing
+it, rather than blocking it.
+
+**Who counts as an operator:**
+- **In BitGate:** the root, plus any key the root's role document names
+  `protected`.
+- **In BitFeed:** only the operators and the shipped list's signer; it has
+  nothing like the `protected` keys of a role document.
+
+So where the two readers must agree, give no extra `protected` keys.
 
 - **Blocked beats allowed** in every decision.
 - **The root is never gated.**
