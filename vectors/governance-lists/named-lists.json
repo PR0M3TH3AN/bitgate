@@ -1,5 +1,5 @@
 {
-  "description": "The named-lists vocabulary (docs/governance-lists.md, \"Named lists\"). `events` are everything relays returned. A reader checks every signature FIRST, then keeps the newest passing copy per signer and d (a forged copy may keep the genuine id and claim to be newer), builds the authority from the root's role document (root = keys.root, roles from NAMED_LIST_ROLES), and answers each decision from the lists the vocabulary names for it; the answer is the transaction dimension. Secret keys 1, 2 and 3 are public test keys.",
+  "description": "The named-lists vocabulary (docs/governance-lists.md, \"Named lists\"). `events` are everything relays returned. A reader checks every signature FIRST, then keeps the newest passing copy per signer and d (a forged copy may keep the genuine id and claim to be newer), builds the authority from the root's role document (root = keys.root, roles from NAMED_LIST_ROLES), and answers each decision from the lists the vocabulary names for it. Selling and paying decisions answer on the transaction dimension; item decisions (item-shown, item-shown-curated) answer on visibility, allow or hide. The root (keys.root) is the operator, whose own keys no people-block reaches. Secret keys 1, 2 and 3 are public test keys.",
   "format": "bitgate-named-lists-vectors/1",
   "keys": {
     "root": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
@@ -157,7 +157,7 @@
       "sig": "b2078fad52f23de3156fac321b77176c6c878ca39ffad556667b5122749227a6d63e30152ff3bbb21ea192bc7cf4601e3918c1c371b54efba6fa24e2c9bbd923"
     },
     "itemsAllowed": {
-      "id": "1b6d8c0ef7eb04b72fc9ed1e688e1961f4f65c256e4e2aeb3c5fb4dccef4c871",
+      "id": "0a5d813c9436bd08208307e118d8434407eb9c557ae3ea0e8e75acee028a4ca3",
       "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
       "created_at": 1763700000,
       "kind": 30078,
@@ -166,13 +166,15 @@
         ["v","1"],
         ["client","bitgate"],
         ["scope","address-allow"],
-        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern"]
+        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern"],
+        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both"],
+        ["a","37303:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:gift"]
       ],
       "content": "",
-      "sig": "bc34097dc15bdf365faa5d4aba2f05ed8a828c179366aee2abcc92eb587c0821f0039df0969c2012730a43ae797227345532e57fec6944b04d62d00bdc85fcf6"
+      "sig": "4747baeb98364117525405823d386ee68e8f8f52159b9e9d23cd2cf77610e8b04182831fade87137c2bdeebea4377e51f2c43eba8bdbae49c8ab9cfd19a11fff"
     },
     "itemsBlocked": {
-      "id": "ead41251e5939e6cc1c71754b126491f89e1ae42a194ee0b0e7ce35cc058de28",
+      "id": "34c3f6d222dcb5245ffb6aa980007fc45dc9396a97f2979c7ca44c120d5c458b",
       "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
       "created_at": 1763700000,
       "kind": 30078,
@@ -182,6 +184,7 @@
         ["client","bitgate"],
         ["scope","address-deny"],
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book"],
+        ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both"],
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon "],
         ["a","37300:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:home"],
         ["a","30078:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:song-1"],
@@ -189,7 +192,7 @@
         ["a","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:tab\there"]
       ],
       "content": "",
-      "sig": "86f6c2572500d0100daba5de46a0d793eb8c4a74d5415bfcd6f326010b6ffca4391cb7fd00b3a2c0202a5cf48f8dd21c871c5ed06e2d8584a08565469a0a53fa"
+      "sig": "07c42f3b4d6c7c058337bf115cc7742e377c6d0f0bd18fd43520d4b794f4af4e953fdddf48935968a6925200eb82244eead5a7be8fbeda67f09c0ec94c72ab56"
     },
     "itemMakersAllowed": {
       "id": "16f29333b722cb4d4fc8b560f0333b38ba8f1410da175ead91a5be27e57f29c8",
@@ -220,6 +223,22 @@
       ],
       "content": "",
       "sig": "11269a1c42342ef01f435903ba0c5d21d7baf2417b1dccf3ee82d41d46cd4379e865ee43fe49a6b9c9682afc1e21b5be7f154642892f5086136e34dc7c105800"
+    },
+    "portalPeopleBlocked": {
+      "id": "2c89900099bef46ce1c7f6f51f1bb250fe69c9ca0b89697638f52a71f1f605e7",
+      "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "created_at": 1763700000,
+      "kind": 30078,
+      "tags": [
+        ["d","bitportal:governance:user-deny:v1"],
+        ["v","1"],
+        ["client","bitgate"],
+        ["scope","user-deny"],
+        ["p","02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd"],
+        ["p","79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"]
+      ],
+      "content": "",
+      "sig": "13d5c293e8feb40d58f4219aad0a1139c1f7e667a1bdb11ab8e1ec32a2918537c10e566004cc3384533345e5db64ebb5a7f7bcc6c7a123697bc5518802132702"
     },
     "tamperedPayees": {
       "id": "d3eeb2bebb6c25a78867390c159d802c70511b0ef4ae01cb5ee5dcd91bcf5a74",
@@ -303,7 +322,7 @@
         "ok": true,
         "list": "items-allowed",
         "scope": "address-allow",
-        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern"],
+        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern","37303:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:gift"],
         "skipped": 0
       }
     },
@@ -315,7 +334,7 @@
         "ok": true,
         "list": "items-blocked",
         "scope": "address-deny",
-        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon ","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book"],
+        "entries": ["37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:name: with colon ","37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book"],
         "skipped": 4
       }
     },
@@ -338,6 +357,18 @@
         "list": "item-makers-blocked",
         "scope": "user-deny",
         "entries": ["04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd"],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "portal-people-blocked",
+      "note": "The portal's own people-blocked (bitportal), not BitUnlock's.",
+      "event": "portalPeopleBlocked",
+      "expect": {
+        "ok": true,
+        "list": "portal-people-blocked",
+        "scope": "user-deny",
+        "entries": ["02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd","79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"],
         "skipped": 0
       }
     },
@@ -530,6 +561,117 @@
       "expect": {
         "transaction": "deny"
       }
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd:kite",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "Not curated: anything not blocked is shown."
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern",
+      "expect": {
+        "visibility": "allow"
+      }
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:old-book",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "On items-blocked."
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Allowed and blocked: the block wins (and the allowed list isn't read here)."
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd04cd:any",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Its maker is on item-makers-blocked."
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:gift",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Its maker is on the portal's people-blocked, which reaches a person's items."
+    },
+    {
+      "decision": "item-shown",
+      "target": "37303:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:operator-item",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "The operator is on people-blocked, but a people-block never applies to an operator."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:lantern",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "On items-allowed."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:kite",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Curated: not allowed, nor is its maker."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd03cd:anything",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "Its maker is on item-makers-allowed."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd01cd:both",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Allowed and blocked: the block wins."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd02cd:gift",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Allowed, but its maker is on the portal's people-blocked."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd05cd:kite",
+      "expect": {
+        "visibility": "hide"
+      },
+      "note": "Curated: nothing allows it."
+    },
+    {
+      "decision": "item-shown-curated",
+      "target": "37303:79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798:operator-item",
+      "expect": {
+        "visibility": "allow"
+      },
+      "note": "Curated, not listed, but an operator's own items pass as allowed."
     }
   ]
 }

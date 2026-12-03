@@ -7,6 +7,18 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — item decisions
+
+- **`item-shown`** (open: anything not blocked) and **`item-shown-curated`**
+  (only what is, or whose maker is, allowed) in `NAMED_DECISIONS`. Both answer
+  on visibility.
+- **`portal-people-blocked`** in the named-list vocabulary, for the portal's
+  own `bitportal:governance:user-deny:v1`, which also blocks a person's items.
+  `people-blocked` in the vocabulary stays BitUnlock's.
+- **Vectors:** 13 item decisions, including the two edges BitFeed's
+  `access.lists` uses. A people-block never reaches an operator, and an
+  operator's own items pass under curated.
+
 ### Added — the operator's lists for items
 
 - **Four lists** in namespace `bitportal.items` (NSWP-17 items, kind 37303):
