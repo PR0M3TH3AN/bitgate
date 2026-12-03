@@ -9,6 +9,9 @@ export {
   convertBits,
   decodeNpub,
   decodeNote,
+  decodeNaddr,
+  encodeNpub,
+  bech32Encode,
   normalizePubkeyInput,
   normalizeEventIdInput,
 } from "./nip19.js";
@@ -142,6 +145,10 @@ export {
   namedListIdentifier,
   namedListOf,
   parseListingCoordinate,
+  parseItemCoordinate,
+  parseWorldCoordinate,
+  WORLD_COORDINATE,
+  ITEM_COORDINATE,
   readNamedList,
   resolveNamedLists,
 } from "./namedLists.js";
@@ -151,3 +158,22 @@ export {
   readLabelContributions,
   resolveVerifiedRoster,
 } from "./verified.js";
+export {
+  TERM_MAX_LENGTH,
+  TERM_SCOPES,
+  decodeTermList,
+  encodeTermList,
+  normalizeTerm,
+  resolveTermLists,
+} from "./termLists.js";
+
+export {
+  LIST_MAX_FUTURE_SECONDS,
+  OPERATOR_LISTS,
+  checkPlannedList,
+  chooseCurrentList,
+  normalizeListEntry,
+  operatorListAddress,
+  planListChange,
+  readListEntries,
+} from "./listChange.js";

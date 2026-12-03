@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { ALLOWLIST_POLICY, createAuthorityState, createPolicyDefinition, createSnapshot, evaluateTarget, reduceAdminState } from "@bitgate/core";
+import { ADMIN_ONLY_POLICY, ALLOWLIST_POLICY, createAuthorityState, createPolicyDefinition, createSnapshot, evaluateTarget, reduceAdminState } from "@bitgate/core";
 import {
   NAMED_DECISIONS,
   NAMED_LISTS,
@@ -14,6 +14,8 @@ import {
   contributionsForDecision,
   decodeRoles,
   namedListIdentifier,
+  parseItemCoordinate,
+  parseWorldCoordinate,
   parseListingCoordinate,
   readNamedList,
   resolveNamedLists,
@@ -49,6 +51,19 @@ function decide(decision, target) {
   const authority = createAuthorityState({ root: vectors.keys.root, actors: roles.actors, roles: NAMED_LIST_ROLES });
   const admin = reduceAdminState(contributionsForDecision(decision, /** @type {any} */ (lists)), authority);
   const snapshot = createSnapshot({ authority, admin });
+  if (decision === "world-shown") {
+    // Worlds are shown or not: anything not blocked is shown.
+    const subject = parseWorldCoordinate(target);
+    if (!subject) throw new Error(`not a world coordinate: ${target}`);
+    return evaluateTarget(subject, snapshot, { surface: "default", policy: ADMIN_ONLY_POLICY, now: 0 }).visibility.effect;
+  }
+  if (decision.startsWith("item-shown")) {
+    // Items are shown or not: visibility. Open shows anything not blocked; curated shows only what is allowed.
+    const subject = parseItemCoordinate(target);
+    if (!subject) throw new Error(`not an item coordinate: ${target}`);
+    const policy = decision === "item-shown-curated" ? ALLOWLIST_POLICY : ADMIN_ONLY_POLICY;
+    return evaluateTarget(subject, snapshot, { surface: "default", policy, now: 0 }).visibility.effect;
+  }
   const isListing = decision.startsWith("may-sell-listing");
   const subject = isListing ? parseListingCoordinate(target) : { type: "user", pubkey: target };
   if (!subject) throw new Error(`not a listing coordinate: ${target}`);
@@ -57,6 +72,9 @@ function decide(decision, target) {
     : { surface: "default", policy: ALLOWLIST_POLICY, now: 0 };
   return evaluateTarget(/** @type {any} */ (subject), snapshot, context).transaction?.effect ?? "allow";
 }
+
+/** The dimension a decision is answered on, and its expected answer. */
+const expected = (/** @type {any} */ testCase) => testCase.expect.visibility ?? testCase.expect.transaction;
 
 describe("named-list vectors", () => {
   it("are current with their generator", () => {
@@ -88,8 +106,8 @@ describe("named-list vectors", () => {
   }
 
   for (const testCase of vectors.decisions) {
-    it(`decide: ${testCase.decision} ${testCase.target.slice(0, 12)}… → ${testCase.expect.transaction}`, () => {
-      expect(decide(testCase.decision, testCase.target)).toBe(testCase.expect.transaction);
+    it(`decide: ${testCase.decision} ${testCase.target.slice(0, 12)}… → ${expected(testCase)}`, () => {
+      expect(decide(testCase.decision, testCase.target)).toBe(expected(testCase));
     });
   }
 });

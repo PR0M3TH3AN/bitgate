@@ -51,6 +51,7 @@ equivalent to following the operator's seed list.
 | `@bitgate/widget` | Drop-in custom elements: viewer controls and a moderator console. |
 | `@bitgate/standalone` | The headless engine + Nostr codecs bundled into one self-contained ESM file for no-build static sites. |
 | `@bitgate/bitvid-compat` | Reference application profile for the characterization corpus. |
+| `@bitgate/cli` | `bitgate lists show \| add \| remove`: an operator keeps the portal's signed allow and block lists. |
 
 ## Quick start — a static page
 
@@ -258,6 +259,44 @@ Roles are convenience bundles over these; applications define their own
 (`listing_moderator`, `seller_moderator`, …). No moderator ever needs the root
 key. Protected actors cannot be denied by any contributor list, however many
 curators list them.
+
+## Lists an operator keeps
+
+BitGate's allow and block lists are signed Nostr events that any client checks
+with nothing but a signature check. The wire format, with test vectors that
+other readers (BitFeed, the NSWP kit) are held to, is in
+[docs/governance-lists.md](docs/governance-lists.md).
+
+| Kind of list | Examples | Read with |
+| --- | --- | --- |
+| Application-wide | people, worlds and listings allowed or blocked | `readContributionLists`, `resolveNamedLists` |
+| Per world | a world owner's own guest list and block list | `resolveScopedList` |
+| NSWP-08 curation sets | the portal's world list, a curator's starter set | `resolveCurationSet` |
+| Hashtags and words | `topic-deny`, `topic-allow`, `word-deny` | `resolveTermLists` |
+
+**Named lists** give each list a fixed name, and a **decision** a fixed set of
+lists:
+- `may-sell` and `may-be-paid` for BitUnlock;
+- `world-shown`, `item-shown` and `item-shown-curated` for the portal.
+
+A block beats an allow, and nothing an operator published can be blocked by any
+list.
+
+The operator keeps the portal's lists from his own machine:
+
+```bash
+node packages/cli/src/bin.js lists show --operator <npub>
+node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file>         # a dry run
+node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file> --yes   # sign and send
+```
+
+It covers `worlds-allowed`, `worlds-blocked`, `people-allowed`,
+`people-blocked`, `topics-allowed`, `topics-blocked`, `words-blocked`,
+`items-allowed`, `items-blocked`, `item-makers-allowed` and
+`item-makers-blocked`. It reads before it writes, refuses rather than
+overwrite a list it can't read, and never prints the key. See
+[docs/operator-lists.md](docs/operator-lists.md), which includes trying it on a
+test world.
 
 ## Development
 

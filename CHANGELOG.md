@@ -7,6 +7,107 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Docs — the site and README say what `next` does
+
+- **The site (`packages/site/public`):**
+  - `docs.html` gains "Lists an operator keeps": the list words, the
+    `bitgate lists` command in three steps, and the shown-or-not decisions.
+    Its presets table gains `allowlist`.
+  - `index.html` gains a "Lists an operator keeps" card.
+  - The source links on all three pages point at `PR0M3TH3AN/bitgate`; they
+    still named the old repository.
+- **README:** a "Lists an operator keeps" section, and `@bitgate/cli` in the
+  package table.
+- **`docs/operator-lists.md`:** "Trying it on a test world": look, dry run,
+  `--yes`, check, undo with `remove`.
+
+### Decided — nothing an operator authored can be blocked
+
+- **The rule:** nothing an operator (a root key) authored can be blocked by any
+  list, an address block included. The orchestrator decided it on 2026-12-03,
+  and BitFeed is matching it.
+- **Vectors:** an operator's own item on `items-blocked` is shown, open and
+  curated, and so is an operator's own world on `worlds-blocked`.
+- **`world-shown`** (a new decision, answered on visibility) and
+  **`worlds-blocked`** in the named-list vocabulary. A world's entries go
+  through `parseWorldCoordinate` (37300 only). A world is hidden when it, or
+  its publisher (the portal's `people-blocked`), is blocked.
+- **Docs:** an operator hides one of their own items or worlds by no longer
+  offering or listing it. BitGate's extra `protected` keys have no equivalent
+  in BitFeed's root.
+
+### Added — item decisions
+
+- **`item-shown`** (open: anything not blocked) and **`item-shown-curated`**
+  (only what is, or whose maker is, allowed) in `NAMED_DECISIONS`. Both answer
+  on visibility.
+- **`portal-people-blocked`** in the named-list vocabulary, for the portal's
+  own `bitportal:governance:user-deny:v1`, which also blocks a person's items.
+  `people-blocked` in the vocabulary stays BitUnlock's.
+- **Vectors:** 13 item decisions, including the two edges BitFeed's
+  `access.lists` uses. A people-block never reaches an operator, and an
+  operator's own items pass under curated.
+
+### Added — the operator's lists for items
+
+- **Four lists** in namespace `bitportal.items` (NSWP-17 items, kind 37303):
+  `items-allowed`, `items-blocked`, `item-makers-allowed` and
+  `item-makers-blocked`, as `address-allow`, `address-deny`, `user-allow` and
+  `user-deny`. They are in the named-list vocabulary, with read vectors, and
+  in `bitgate lists show | add | remove`.
+- **Entries are items only:** `parseItemCoordinate`, `ITEM_COORDINATE`; names
+  are 1 to 128 characters, kept exactly. An address of another kind is
+  refused at `add` and skipped when read.
+- **The command's address lists now each take one kind:** worlds 37300, items
+  37303. `worlds-blocked` used to count any kind when read; every tag is still
+  kept when writing.
+- **Docs:** the allowed lists count only where items are curated; a block
+  beats an allow; the portal's `people-blocked` also blocks that person's
+  items.
+
+### Added — `bitgate lists`: the operator keeps the portal's lists
+
+- **`@bitgate/cli`** (`packages/cli`, run as `node packages/cli/src/bin.js` or
+  `npm run bitgate --`): `bitgate lists show | add | remove`. It covers seven
+  lists:
+  - `worlds-allowed`, which is the `bitportal` curation set;
+  - `worlds-blocked`, `people-allowed`, `people-blocked`, `topics-allowed`,
+    `topics-blocked` and `words-blocked`.
+- **How it writes:**
+  - it reads the newest copy from the relays first, checking signatures
+    before choosing;
+  - it refuses rather than overwrite: when no relay answered, when the newest
+    copy is unreadable, when a copy is dated ahead, or for a missing list
+    without `--new`;
+  - it changes one entry and keeps every other tag;
+  - it checks its own signed event before sending;
+  - without `--yes` it is a dry run.
+- **The key** is read only from `--key-file`, by the operator's own process,
+  never printed. A file other users can read is refused.
+- **`planListChange`, `chooseCurrentList`, `checkPlannedList`,
+  `normalizeListEntry`, `operatorListAddress` and `OPERATOR_LISTS`** in
+  `@bitgate/nostr`: the pure core the later admin panel will share.
+- **NIP-19:** `encodeNpub`, `decodeNaddr` and `bech32Encode`.
+- **Guide:** `docs/operator-lists.md`, with the panel's design.
+
+### Added — term lists: hashtags and words, for feeds
+
+- **Three new scopes** in the application-wide grammar: `topic-deny` (`t`),
+  `topic-allow` (`t`, optional) and `word-deny` (`word`), carrying the tags
+  NIP-51 mute lists use.
+- **API:** `decodeTermList`, `encodeTermList`, `normalizeTerm` and
+  `resolveTermLists`. The last checks signatures before choosing.
+- **Entries** are lowercased, never trimmed; malformed ones are skipped and
+  counted.
+- **Not evaluated by the engine:** matching against content is the
+  application's (BitFeed's). The application-wide reader ignores these scopes.
+- **The recommended matching rule** is in the spec, with examples:
+  - hashtags match a post's own `t` tags exactly;
+  - words match whole words only, on Unicode letter, mark and digit
+    boundaries, in lowercased, whitespace-collapsed, NFC text. So `ass` never
+    hides "class".
+- **Vectors:** `vectors/governance-lists/term-lists.json`.
+
 ### Added — `resolveNamedLists`: verify, then choose
 
 - Reads every named list from whatever relays returned. Signatures are

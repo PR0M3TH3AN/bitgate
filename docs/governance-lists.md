@@ -363,6 +363,30 @@ two always agree:
 - **An entry that doesn't fit is skipped and counted** (`skipped`). The rest of
   the list stands.
 
+**Items** (the portal operator's lists, NSWP-17 items of kind 37303):
+
+| Name | `d` | An entry means |
+| --- | --- | --- |
+| `items-allowed` | `bitportal.items:governance:address-allow:v1` | this item is on the curated list (read only where items are curated) |
+| `items-blocked` | `bitportal.items:governance:address-deny:v1` | this item is blocked |
+| `item-makers-allowed` | `bitportal.items:governance:user-allow:v1` | this maker's items are on the curated list (read only where items are curated) |
+| `item-makers-blocked` | `bitportal.items:governance:user-deny:v1` | this maker's items are blocked |
+
+- **Entries are items only:** `^37303:[0-9a-f]{64}:<name>$`, where the name is
+  1 to 128 characters (JavaScript string length) with no control characters,
+  kept exactly (`parseItemCoordinate`, `ITEM_COORDINATE`). A world, a listing
+  or anything else in these lists is skipped and counted.
+- **A block beats an allow.**
+- **The portal's `people-blocked`** (`bitportal:governance:user-deny:v1`, the
+  list `bitgate lists` writes) also blocks that person's items. There is no
+  fifth list; readers apply it. In this vocabulary it is named
+  `portal-people-blocked`, because `people-blocked` here is BitUnlock's
+  (`bitunlock.people`). The command's word stays `people-blocked`.
+- **When a list can't be read:** an allowed list allows nothing, and a blocked
+  list blocks nothing.
+- **Who reads them:** BitFeed (`resolveAccess`) and BitPortal, where BitPortal is
+  the operator. A world's own rule for items is separate (NSWP-17).
+
 **Which lists each decision reads.** Every answer is the **transaction**
 dimension:
 
@@ -372,6 +396,45 @@ dimension:
 | `may-be-paid` | `payees`, `people-blocked` | denied |
 | `may-sell-listing` | `listings-blocked`, `people-blocked` (through the listing's seller) | allowed unless blocked |
 | `may-sell-listing-curated` | `listings-allowed`, `listings-blocked`, `people-blocked` | denied (see below) |
+| `item-shown` | `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | shown unless blocked |
+| `world-shown` | `worlds-blocked`, `portal-people-blocked` | shown unless blocked |
+| `item-shown-curated` | `items-allowed`, `item-makers-allowed`, `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | hidden |
+
+**Worlds blocked** are in the vocabulary too: `worlds-blocked`
+(`bitportal:governance:address-deny:v1`), the same word and list as the
+command's. Its entries are worlds only, `^37300:[0-9a-f]{64}:<name>$` with a
+name of 1 to 128 characters and no control characters, kept exactly
+(`parseWorldCoordinate`, `WORLD_COORDINATE`). A world is hidden when it, or
+its publisher (through the portal's `people-blocked`), is blocked. Worlds
+allowed stay in the NSWP-08 curation set, read as it is.
+
+**The item and world decisions answer on visibility** (allow or hide), not
+transaction. They follow BitFeed's `access.lists` on two edges, pinned in
+the vectors so both readers agree:
+
+- **A people-block never applies to an operator,** meaning the root's
+  protected keys. An operator on the portal's `people-blocked` still has their
+  items shown.
+- **Under curated, an operator's own items pass as allowed,** listed or not.
+
+**Under curated,** an item is shown only if it or its maker is allowed, and it
+isn't blocked: a block beats an allow, including a maker's or a person's
+block.
+
+**Nothing an operator authored can be blocked by any list,** an address
+block included. An operator's own item stays shown even when it is on
+`items-blocked`, and the vectors pin this. The orchestrator decided it on
+2026-12-03, and BitFeed is being brought to the same rule. An operator who
+doesn't want one of their own items or worlds shown stops offering or listing
+it, rather than blocking it.
+
+**Who counts as an operator:**
+- **In BitGate:** the root, plus any key the root's role document names
+  `protected`.
+- **In BitFeed:** only the operators and the shipped list's signer; it has
+  nothing like the `protected` keys of a role document.
+
+So where the two readers must agree, give no extra `protected` keys.
 
 - **Blocked beats allowed** in every decision.
 - **The root is never gated.**
@@ -410,6 +473,99 @@ are NSWP-08 curation sets, read as they are (above).
 given by the fleet's orchestrator on 2026-11-21 (NSWP `docs/fleet.md`, "Names
 given"). Change one only after asking there.
 
+## Hashtags and words (term lists)
+
+Asked for BitFeed, which applies an operator's signed lists in every feed.
+They use the application-wide format above, with three more scopes, carrying
+the tags NIP-51 mute lists already use:
+
+| Scope | Tag | An entry means |
+| --- | --- | --- |
+| `topic-deny` | `t` | posts carrying this hashtag are not shown |
+| `topic-allow` | `t` | optional: a strict feed shows only posts carrying one of these hashtags |
+| `word-deny` | `word` | posts containing this word or phrase are not shown |
+
+For example, `d = bitportal:governance:topic-deny:v1`. There is no
+`word-allow`.
+
+**Entries** (`normalizeTerm`):
+- **Lowercased** with `String.prototype.toLowerCase`, Unicode and
+  locale-independent. Nothing else is rewritten: no trimming and no Unicode
+  normalization.
+- **Skipped and counted** when an entry:
+  - is empty;
+  - is longer than its ceiling, measured before lowercasing in JavaScript
+    string length: 64 for `t`, 100 for `word`;
+  - or holds a control character (U+0000–U+001F, U+007F).
+- **A hashtag is one token:** no whitespace, and no leading `#` (NIP-24
+  writes hashtags without it).
+- **A word may be a phrase,** with single spaces inside it, but none at either
+  end and no other whitespace.
+- Entries are deduplicated after lowercasing. Only the scope's own tag is
+  read, so a `p` tag in a topic list is not an entry.
+
+**Reading:**
+- `decodeTermList` reads one event's structure.
+- `resolveTermLists(events, { verify, namespace })` checks signatures
+  **before** choosing, then keeps the newest copy per signer and `d`, as for
+  named lists.
+- A `scope` tag that disagrees with the `d` refuses the event.
+- Whose lists count, meaning the operator's key, is the reader's decision.
+- The vectors are in `vectors/governance-lists/term-lists.json`, generated by
+  `scripts/build-term-list-vectors.mjs`.
+
+**What BitGate leaves to the application:**
+- **Matching is the application's.** These are content filters: on their own
+  they name no person, event or address, so BitGate's engine doesn't evaluate
+  them, and the application-wide reader (`decodeContribution`) ignores them.
+  BitFeed implements matching and pins it with vectors of its own. So that
+  every reader matches the same way, BitGate recommends the following.
+
+**Matching hashtags.** A `topic-*` entry matches a post's own `t` tags, each
+lowercased with `toLowerCase`, **exactly**. A hashtag written only in a post's
+text, with no `t` tag, is not matched by a topic list.
+
+**Matching words: whole words, not substrings.** A plain substring blocks
+innocent text: `ass` would hide "class" (the Scunthorpe problem). Instead:
+
+1. Prepare the post's text: lowercase it with `toLowerCase`, and collapse
+   every run of whitespace (spaces, tabs, newlines) into a single space.
+2. A `word-deny` entry matches where it occurs in that text with a word
+   boundary on each side. A boundary is the start or end of the text, or a
+   character that is not a letter, a combining mark or a digit in any script
+   (Unicode `\p{L}`, `\p{M}`, `\p{N}`).
+
+3. Compare in one Unicode form: normalize both the prepared text and the
+   entry to NFC (`.normalize("NFC")`) at match time. Without this, "école"
+   written with a separate combining accent would not match the entry
+   `école`. The list itself is never normalized; this applies only when
+   matching.
+
+The same rule as a JavaScript regular expression, with the entry escaped:
+
+```js
+new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escapeRegExp(entry.normalize("NFC"))}(?![\\p{L}\\p{M}\\p{N}])`, "u")
+  .test(text.toLowerCase().replace(/\s+/gu, " ").normalize("NFC"));
+```
+
+| Entry | Text | Matches? | Why |
+| --- | --- | --- | --- |
+| `ass` | "What a class act" | no | inside "class" |
+| `ass` | "assess the passage" | no | inside other words |
+| `ass` | "Don't be an ASS!" | yes | lowercased; `!` is a boundary |
+| `ass` | "an ass-hat" | yes | `-` is a boundary |
+| `free money` | "Get FREE\nMONEY now" | yes | the newline collapses to a space |
+| `free money` | "carefree moneylender" | no | no boundary before `free` or after `money` |
+| `école` | "à l'école." | yes | `'` and `.` are boundaries, in any script |
+| `écol` | "à l'école." | no | `e` follows: a letter, not a boundary |
+| `42` | "answer: 42!" | yes | digits are word characters, `!` is not |
+| `42` | "4242" | no | a digit on each side |
+
+- **A block beats an allow.** A hashtag on both `topic-deny` and
+  `topic-allow` is not shown.
+- **Entry, sales and payment stay with BitGate's own decisions,** never term
+  lists.
+
 ## Checking signatures on the headless path
 
 Every reader that decides something takes a `verify` function and refuses to
@@ -440,3 +596,14 @@ used:
 - The named lists' four namespaces (`bitunlock.sellers`, `bitunlock.payees`,
   `bitunlock.listings`, `bitunlock.people`) and the `list-curator` role were
   given by the orchestrator on 2026-11-21.
+- The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
+  `item-makers-blocked`, the namespace `bitportal.items` and their `d`
+  strings were given by the orchestrator on 2026-12-03.
+- `worlds-blocked` in the vocabulary (the command's word and list) and the
+  decision `world-shown` were given on 2026-12-03.
+- The item decisions `item-shown` and `item-shown-curated`, and the
+  vocabulary name `portal-people-blocked` for
+  `bitportal:governance:user-deny:v1`, were given on 2026-12-03.
+- The term scopes `topic-deny`, `topic-allow` and `word-deny`, with the `t`
+  and `word` tags NIP-51 already uses, were asked for by the BitPortal
+  orchestrator for BitFeed on 2026-12-02.

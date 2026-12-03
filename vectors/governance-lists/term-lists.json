@@ -1,0 +1,503 @@
+{
+  "description": "Term lists (docs/governance-lists.md, \"Hashtags and words\"): topic-deny, topic-allow, word-deny. `decode` cases read one event's structure (no signature check); `resolve` cases check signatures first, then keep the newest copy per signer and d. Lists in `resolve` results are ordered by signer, then d. Secret keys 1 and 2 are public test keys.",
+  "format": "bitgate-term-lists-vectors/1",
+  "keys": {
+    "operator": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    "other": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+  },
+  "decode": [
+    {
+      "name": "topic-deny",
+      "note": "Hashtags, lowercased, each once, sorted.",
+      "event": {
+        "id": "f9349b33640eb6c184ceda283f7d81928ff9f300106118a2eace2f94918432c5",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:topic-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","topic-deny"],
+          ["t","Spam"],
+          ["t","scam"],
+          ["t","SCAM"],
+          ["t","nsfw"]
+        ],
+        "content": "",
+        "sig": "45b47f9c4bf320c89c3a1fdff741b9404df30ff1bc48fd8d8dd4f79e9db32688a898d5f59fa8fc3f044688fb675a1e53437783541a9159db319ac876795206f7"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "topic-deny",
+        "terms": ["nsfw","scam","spam"],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "topic-allow",
+      "note": "The optional allow list: a strict feed shows only these hashtags.",
+      "event": {
+        "id": "6a819fef07f682d8f897c59a41b05591abedb813c79a8d6853b779bd0a39804d",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:topic-allow:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","topic-allow"],
+          ["t","Nostr"],
+          ["t","bitcoin"]
+        ],
+        "content": "",
+        "sig": "fa3927549b272811e73464b3c6f9c7aaaa5590b604af3b61d77ccb8d6e92c9a658c298bc3a69f1468e4dfd42470a4e5caa8f100cdb4d133620f592daf920ef27"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "topic-allow",
+        "terms": ["bitcoin","nostr"],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "word-deny",
+      "note": "Words and phrases, lowercased; one space inside a phrase is kept.",
+      "event": {
+        "id": "5bdae32ba3e0e21b7b9543817118b852f4593fc69c44ae06b805ad7eba242bd2",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:word-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","word-deny"],
+          ["word","Free Money"],
+          ["word","giveaway"],
+          ["word","ÉCOLE"]
+        ],
+        "content": "",
+        "sig": "960f43c1f5dd2466ff5f3e86547d6afb4f50da5cacfc749a51ca7c9eed666db74f06032a305cb4a56ad859794405788b24e74a8226c6e18f587b7e567da9494a"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "word-deny",
+        "terms": ["free money","giveaway","école"],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "malformed-hashtags-skipped",
+      "note": "Skipped and counted: empty, a leading #, whitespace inside, a control character, over 64 characters.",
+      "event": {
+        "id": "14ded49c59e46d1d0a2f3408ebdaaa9ca6026fdd16b2850ccd97493c66dc8ff9",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:topic-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","topic-deny"],
+          ["t","ok"],
+          ["t",""],
+          ["t","#hash"],
+          ["t","two words"],
+          ["t","bad\u0007"],
+          ["t","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+          ["t","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"]
+        ],
+        "content": "",
+        "sig": "f0ea5015a4570d542ffea432348142818f4a6576b3d165699fe1f8a3792db2fc453b6b2dd6660a3c62741b23b70faf184c17b9c48088113a1e7e1cffd1a93dce"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "topic-deny",
+        "terms": ["ok","xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        "skipped": 5
+      }
+    },
+    {
+      "name": "malformed-words-skipped",
+      "note": "Skipped and counted: empty, space at either end, a double space, a tab, a newline, over 100 characters.",
+      "event": {
+        "id": "7130551bcb28aee599438a5b0e4e6c1c078e5db9c96883e776426dcf098d0623",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:word-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","word-deny"],
+          ["word","fine phrase"],
+          ["word",""],
+          ["word"," lead"],
+          ["word","trail "],
+          ["word","a  b"],
+          ["word","tab\there"],
+          ["word","new\nline"],
+          ["word","yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"],
+          ["word","yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"]
+        ],
+        "content": "",
+        "sig": "6b764712f7ab74d8cfe3a991cde00b89d929491daa046598c6c2d602e8a1b7465bbe4639d8820bbaf6c851ec8be54a21ae0513b7ca52aea8ad33f40196398bfd"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "word-deny",
+        "terms": ["fine phrase","yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"],
+        "skipped": 7
+      }
+    },
+    {
+      "name": "other-tags-ignored",
+      "note": "Only the scope's own tag is read: a p tag in a topic list, or a t tag in a word list, is not an entry.",
+      "event": {
+        "id": "71d642110393514e87109285dc9a27e85ea124a147a4fa967baa66e8219af668",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:topic-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","topic-deny"],
+          ["t","spam"],
+          ["p","abababababababababababababababababababababababababababababababab"],
+          ["word","money"]
+        ],
+        "content": "",
+        "sig": "f1b97ece95682ffcc2e30b3d3b26fc3eb9466e55cdf0218f02a00df79818b3b22941b5fe234d15f3525f4ec317004d90210943a66bd05444ba9fdb77c6bfdb54"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "topic-deny",
+        "terms": ["spam"],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "empty-list",
+      "note": "A list naming nothing is still a list.",
+      "event": {
+        "id": "5329c1127816645e2cacfaac141830771269fe11cb808f2edb0b20a614228915",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:word-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","word-deny"]
+        ],
+        "content": "",
+        "sig": "86c21da982552e6b537ca1e33977ef7a0013e9ae0bd63432a069e54d77f96a105ec32db52fb801eae00115cb8a422d5342d03faaf83a8fea724ae34419e5accd"
+      },
+      "expect": {
+        "ok": true,
+        "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "namespace": "bitportal",
+        "scope": "word-deny",
+        "terms": [],
+        "skipped": 0
+      }
+    },
+    {
+      "name": "scope-tag-disagrees",
+      "note": "As for every governance list, a scope tag that disagrees with the d is refused.",
+      "event": {
+        "id": "5c0856b51f4ce41ac561d54c488576d26d57fa1d74adf1a7f5c8f294bff8be76",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:topic-deny:v1"],
+          ["v","1"],
+          ["scope","topic-allow"],
+          ["t","spam"]
+        ],
+        "content": "",
+        "sig": "5ececd37e40c308748379398dfad7ebe684498b5c49072cb876d0751475420ada020fa2eefdec56f6ab3369be44b9684f23996d7ebc492033d7239d6eb6ebd7d"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "not-a-term-scope",
+      "note": "user-deny is an application-wide list of people, not a term list.",
+      "event": {
+        "id": "bf4d57fd4786b3557f0808a5f33df17f193ea8043b136f40219c5dd6233001a6",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:user-deny:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","user-deny"],
+          ["p","abababababababababababababababababababababababababababababababab"]
+        ],
+        "content": "",
+        "sig": "600814a91d972e8ae8c5c5b4f8a71e483ce9bf76b3fd787ee26079a8847c6c9f3972eb9ae378ffbf8fba32e3b5ca13d146fca81e1e6e325e2abbf7ee2194a3e3"
+      },
+      "expect": {
+        "ok": false
+      }
+    },
+    {
+      "name": "word-allow-does-not-exist",
+      "note": "There is no word-allow scope.",
+      "event": {
+        "id": "1989588c5947d5b30648e07772b4312a165db02e19acefcfc87c23f2e00f01ce",
+        "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "created_at": 1764600000,
+        "kind": 30078,
+        "tags": [
+          ["d","bitportal:governance:word-allow:v1"],
+          ["v","1"],
+          ["client","bitgate"],
+          ["scope","word-allow"],
+          ["word","hello"]
+        ],
+        "content": "",
+        "sig": "bb74fcc95e214fa62ca74c2550a608e41659eaf9aaf8e96e68276622c2e143fc01a7d7809c751f181dfbc5499ae19d793242cc8f93f0706ef0f40b964faa1b9c"
+      },
+      "expect": {
+        "ok": false
+      }
+    }
+  ],
+  "resolve": [
+    {
+      "name": "newest-copy-wins",
+      "note": "Per signer and d, the newest copy that passes its signature check is the list.",
+      "query": {
+        "namespace": "bitportal"
+      },
+      "events": [
+        {
+          "id": "227b376d8bcd1205e33ffdfd1f6ddc5ff14e25c25b073cb7e7e8a73fbfdd9b33",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600000,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","spam"]
+          ],
+          "content": "",
+          "sig": "dd7c5b10cad1784fbdfce51653585de41a476792e793de0dc46c8055aadeabb939c612921df9b62984c962fd1829426b6674a6675305c65e287c5608cebf5a88"
+        },
+        {
+          "id": "666f491ea44b76a8f918a899766189c3dd4a0f98d5b3c0cecae8cea986e80c08",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600060,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","spam"],
+            ["t","scam"]
+          ],
+          "content": "",
+          "sig": "09354312a711c1ab69236f57064ae40645ece89cd56b22a033435bf5e54e8baf4d3aff9601cd3e261cf1ebac1ef476c80fa549986836e6c88f694e2fdbbaf8d3"
+        }
+      ],
+      "expect": {
+        "lists": [
+          {
+            "ok": true,
+            "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "namespace": "bitportal",
+            "scope": "topic-deny",
+            "terms": ["scam","spam"],
+            "skipped": 0
+          }
+        ],
+        "unverified": 0
+      }
+    },
+    {
+      "name": "forged-newer-copy-is-passed-over",
+      "note": "A copy that keeps the genuine id and claims to be newer fails its check before choosing, so the genuine list stands.",
+      "query": {
+        "namespace": "bitportal"
+      },
+      "events": [
+        {
+          "id": "227b376d8bcd1205e33ffdfd1f6ddc5ff14e25c25b073cb7e7e8a73fbfdd9b33",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600000,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","spam"]
+          ],
+          "content": "",
+          "sig": "dd7c5b10cad1784fbdfce51653585de41a476792e793de0dc46c8055aadeabb939c612921df9b62984c962fd1829426b6674a6675305c65e287c5608cebf5a88"
+        },
+        {
+          "id": "227b376d8bcd1205e33ffdfd1f6ddc5ff14e25c25b073cb7e7e8a73fbfdd9b33",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600120,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"]
+          ],
+          "content": "",
+          "sig": "af66d93bb473ef1a2a26c3e665ff7b63a363c5b371784b1a7fbdbe1103cca02cd45319ba0903acdffcf271cc4a3784052e1f310b278988a28f7eb23e593ed49d"
+        }
+      ],
+      "expect": {
+        "lists": [
+          {
+            "ok": true,
+            "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "namespace": "bitportal",
+            "scope": "topic-deny",
+            "terms": ["spam"],
+            "skipped": 0
+          }
+        ],
+        "unverified": 1
+      }
+    },
+    {
+      "name": "only-the-namespace-asked-for",
+      "note": "Another application's list is not read.",
+      "query": {
+        "namespace": "bitportal"
+      },
+      "events": [
+        {
+          "id": "227b376d8bcd1205e33ffdfd1f6ddc5ff14e25c25b073cb7e7e8a73fbfdd9b33",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600000,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","spam"]
+          ],
+          "content": "",
+          "sig": "dd7c5b10cad1784fbdfce51653585de41a476792e793de0dc46c8055aadeabb939c612921df9b62984c962fd1829426b6674a6675305c65e287c5608cebf5a88"
+        },
+        {
+          "id": "fea8ac3ab49f172439525224c929f6928476bd6a6d3dba5227f3d81684819c11",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600060,
+          "kind": 30078,
+          "tags": [
+            ["d","otherapp:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","music"]
+          ],
+          "content": "",
+          "sig": "ac8067ad7cdecfc504524e84f8ef30fd65fed7c54d8a4f798cc27bdcf0a0865612b9ee58caa14ed52a09a1734171c05ee38b5b632cdb165aa8ddf29079df2654"
+        }
+      ],
+      "expect": {
+        "lists": [
+          {
+            "ok": true,
+            "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "namespace": "bitportal",
+            "scope": "topic-deny",
+            "terms": ["spam"],
+            "skipped": 0
+          }
+        ],
+        "unverified": 0
+      }
+    },
+    {
+      "name": "each-signer-has-its-own-list",
+      "note": "Two signers' lists are two lists; whose count (the operator's key) is the reader's decision.",
+      "query": {
+        "namespace": "bitportal"
+      },
+      "events": [
+        {
+          "id": "227b376d8bcd1205e33ffdfd1f6ddc5ff14e25c25b073cb7e7e8a73fbfdd9b33",
+          "pubkey": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+          "created_at": 1764600000,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","spam"]
+          ],
+          "content": "",
+          "sig": "dd7c5b10cad1784fbdfce51653585de41a476792e793de0dc46c8055aadeabb939c612921df9b62984c962fd1829426b6674a6675305c65e287c5608cebf5a88"
+        },
+        {
+          "id": "f5ad629dd2c249df37ea8d293cd04c1605bef1b6a863b3e1b95db84f62f8bd6d",
+          "pubkey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+          "created_at": 1764600000,
+          "kind": 30078,
+          "tags": [
+            ["d","bitportal:governance:topic-deny:v1"],
+            ["v","1"],
+            ["client","bitgate"],
+            ["scope","topic-deny"],
+            ["t","art"]
+          ],
+          "content": "",
+          "sig": "d0b348a9afbba2b969e1525b2863017c7ded639a18ef0ab2b2f389557509a6e73845459b9909cede578355fe367c0f2d9f2d424fbc93ff18b25520bc51f913ac"
+        }
+      ],
+      "expect": {
+        "lists": [
+          {
+            "ok": true,
+            "actor": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "namespace": "bitportal",
+            "scope": "topic-deny",
+            "terms": ["spam"],
+            "skipped": 0
+          },
+          {
+            "ok": true,
+            "actor": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+            "namespace": "bitportal",
+            "scope": "topic-deny",
+            "terms": ["art"],
+            "skipped": 0
+          }
+        ],
+        "unverified": 0
+      }
+    }
+  ]
+}

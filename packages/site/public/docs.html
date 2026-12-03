@@ -19,7 +19,7 @@
     <a href="./index.html">Overview</a>
     <a class="active" href="./docs.html">Integrate</a>
     <a href="./demo.html">Try it</a>
-    <a href="https://github.com/PR0M3TH3AN/Nostr-Governance">Source</a>
+    <a href="https://github.com/PR0M3TH3AN/bitgate">Source</a>
   </div>
 </nav>
 
@@ -43,8 +43,8 @@
         Clone the repository and build. The output is a single self-contained
         file with no runtime dependencies.
       </p>
-      <pre><code>git clone https://github.com/PR0M3TH3AN/Nostr-Governance
-cd Nostr-Governance
+      <pre><code>git clone https://github.com/PR0M3TH3AN/bitgate
+cd bitgate
 npm install
 npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
       <div class="callout warn">
@@ -181,6 +181,7 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
       <tr><td><code>social</code></td><td>feed, profile, playback</td><td>Timelines and posts. Discovery declines to hard-hide.</td></tr>
       <tr><td><code>commerce</code></td><td>browse, detail, checkout, seller-dashboard</td><td>Marketplaces. Checkout decides transactions only.</td></tr>
       <tr><td><code>admin-only</code></td><td>default</td><td>Operator deny lists, with no trust-graph signals at all.</td></tr>
+      <tr><td><code>allowlist</code></td><td>default</td><td>Curated surfaces: only what an operator allowed is shown; a block still wins.</td></tr>
     </tbody>
   </table>
 
@@ -188,6 +189,67 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
     <strong>A gate threshold of <code>0</code> means disabled</strong>, not
     "fires on everything" — so zeroing a value is a safe way to switch it off.
   </div>
+</section>
+
+<section class="container narrow">
+  <h2>Lists an operator keeps</h2>
+  <p class="section-sub">Signed Nostr events, kept with the <code>bitgate lists</code> command and read by any client with nothing but a signature check.</p>
+
+  <table class="surface-table">
+    <thead><tr><th>List</th><th>An entry means</th></tr></thead>
+    <tbody>
+      <tr><td><code>worlds-allowed</code></td><td>a world the portal shows (the host's NSWP-08 list)</td></tr>
+      <tr><td><code>worlds-blocked</code></td><td>a world blocked</td></tr>
+      <tr><td><code>people-allowed</code> / <code>people-blocked</code></td><td>a person allowed / blocked; a block reaches their worlds and items</td></tr>
+      <tr><td><code>topics-allowed</code> / <code>topics-blocked</code></td><td>a hashtag a strict feed is limited to / blocked</td></tr>
+      <tr><td><code>words-blocked</code></td><td>a word or phrase blocked, matched as a whole word</td></tr>
+      <tr><td><code>items-allowed</code> / <code>items-blocked</code></td><td>an item allowed where items are curated / blocked</td></tr>
+      <tr><td><code>item-makers-allowed</code> / <code>item-makers-blocked</code></td><td>a maker whose items are allowed / blocked</td></tr>
+    </tbody>
+  </table>
+
+  <ol class="step-list">
+    <li>
+      <h3>See what a list holds</h3>
+      <p>Read-only; no key needed.</p>
+      <pre><code>node packages/cli/src/bin.js lists show worlds-blocked --operator &lt;your npub&gt;</code></pre>
+    </li>
+    <li>
+      <h3>Change one entry, as a dry run</h3>
+      <p>Shows the list before and after, and the relays it would go to. Nothing is signed or sent.</p>
+      <pre><code>node packages/cli/src/bin.js lists add worlds-blocked 37300:&lt;publisher&gt;:&lt;name&gt; --key-file &lt;your key file&gt;</code></pre>
+    </li>
+    <li>
+      <h3>Sign and send</h3>
+      <p>The same line with <code>--yes</code>. Undo it with <code>lists remove</code>.</p>
+      <pre><code>node packages/cli/src/bin.js lists add worlds-blocked 37300:&lt;publisher&gt;:&lt;name&gt; --key-file &lt;your key file&gt; --yes</code></pre>
+    </li>
+  </ol>
+
+  <div class="callout">
+    <strong>It reads before it writes.</strong> It checks signatures before choosing
+    the newest copy, refuses rather than overwrite a list it can't read, changes one
+    entry and keeps everything else. Your key is read only from your key file and
+    never printed.
+  </div>
+
+  <h3>Shown or not</h3>
+  <table class="surface-table">
+    <thead><tr><th>Decision</th><th>Reads</th><th>Answer</th></tr></thead>
+    <tbody>
+      <tr><td><code>world-shown</code></td><td>worlds blocked, people blocked</td><td>shown unless the world or its publisher is blocked</td></tr>
+      <tr><td><code>item-shown</code></td><td>items and makers blocked, people blocked</td><td>shown unless blocked</td></tr>
+      <tr><td><code>item-shown-curated</code></td><td>the same, plus items and makers allowed</td><td>shown only if allowed and not blocked</td></tr>
+    </tbody>
+  </table>
+  <p style="color:var(--muted);font-size:14px">
+    A block beats an allow. Nothing an operator published can be blocked by any
+    list: to stop showing one of your own, stop listing it. The wire format and
+    the test vectors other readers are held to are in
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/governance-lists.md">docs/governance-lists.md</a>;
+    the operator's guide is
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/operator-lists.md">docs/operator-lists.md</a>.
+  </p>
 </section>
 
 <section class="container narrow">
@@ -215,7 +277,7 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
   <p style="color:var(--muted);font-size:14px">
     The full guide, including the adapter contract and every profile option,
     lives in
-    <a href="https://github.com/PR0M3TH3AN/Nostr-Governance/blob/main/docs/integration-guide.md">docs/integration-guide.md</a>.
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/integration-guide.md">docs/integration-guide.md</a>.
   </p>
 </section>
 
@@ -224,7 +286,7 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
   <div class="footer-links">
     <a href="./index.html">Overview</a>
     <a href="./demo.html">Try it</a>
-    <a href="https://github.com/PR0M3TH3AN/Nostr-Governance">Source</a>
+    <a href="https://github.com/PR0M3TH3AN/bitgate">Source</a>
   </div>
 </footer>
 
