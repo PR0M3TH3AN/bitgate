@@ -201,3 +201,139 @@ export function normalizeEventIdInput(value) {
   }
   return decodeNote(trimmed);
 }
+
+/**
+ * Encode a human-readable part and data words as bech32.
+ * @param {string} hrp
+ * @param {number[]} words - 5-bit values
+ * @returns {string}
+ */
+export function bech32Encode(hrp, words) {
+  const values = hrpExpand(hrp).concat(words, [0, 0, 0, 0, 0, 0]);
+  const checksum = polymod(values) ^ 1;
+  let out = `${hrp}1`;
+  for (const word of words) {
+    out += CHARSET[word];
+  }
+  for (let index = 0; index < 6; index += 1) {
+    out += CHARSET[(checksum >>> (5 * (5 - index))) & 31];
+  }
+  return out;
+}
+
+/**
+ * Encode a 64-character hex pubkey as an `npub`, for display.
+ * @param {string} hex
+ * @returns {string} Empty string when the input is not 64 lowercase hex
+ */
+export function encodeNpub(hex) {
+  if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) {
+    return "";
+  }
+  const bytes = [];
+  for (let index = 0; index < 64; index += 2) {
+    bytes.push(parseInt(hex.slice(index, index + 2), 16));
+  }
+  const words = convertBits(bytes, 8, 5, true);
+  return words ? bech32Encode("npub", words) : "";
+}
+
+/**
+ * Decode an `naddr` (NIP-19) into its address coordinate parts.
+ *
+ * TLV: type 0 is the `d` identifier (UTF-8), type 2 the author's 32-byte key,
+ * type 3 the kind as a 32-bit big-endian number; type 1 (relay hints) is
+ * ignored. The identifier is kept exactly, never trimmed.
+ *
+ * @param {string} naddr
+ * @returns {{ kind: number, pubkey: string, identifier: string } | null}
+ */
+export function decodeNaddr(naddr) {
+  const decoded = bech32Decode(naddr);
+  if (!decoded || decoded.hrp !== "naddr") {
+    return null;
+  }
+  const bytes = convertBits(decoded.words, 5, 8, false);
+  if (!bytes) {
+    return null;
+  }
+  /** @type {number[]|null} */
+  let identifier = null;
+  let pubkey = "";
+  let kind = -1;
+  let index = 0;
+  while (index + 2 <= bytes.length) {
+    const type = bytes[index];
+    const length = bytes[index + 1];
+    const value = bytes.slice(index + 2, index + 2 + length);
+    if (value.length !== length) {
+      return null;
+    }
+    if (type === 0 && identifier === null) {
+      identifier = value;
+    } else if (type === 2 && !pubkey && length === 32) {
+      pubkey = value.map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    } else if (type === 3 && kind < 0 && length === 4) {
+      kind = ((value[0] << 24) >>> 0) + (value[1] << 16) + (value[2] << 8) + value[3];
+    }
+    index += 2 + length;
+  }
+  if (identifier === null || !pubkey || kind < 0) {
+    return null;
+  }
+  const text = decodeUtf8(identifier);
+  if (text === null) {
+    return null;
+  }
+  return { kind, pubkey, identifier: text };
+}
+
+/**
+ * Strict UTF-8 decoding, without host globals (TextDecoder), so the codecs
+ * run anywhere. Overlong forms, surrogates and values past U+10FFFF are
+ * refused.
+ * @param {number[]} bytes
+ * @returns {string|null}
+ */
+function decodeUtf8(bytes) {
+  let out = "";
+  let index = 0;
+  while (index < bytes.length) {
+    const first = bytes[index];
+    let need = 0;
+    let codePoint = 0;
+    let min = 0;
+    if (first < 0x80) {
+      out += String.fromCharCode(first);
+      index += 1;
+      continue;
+    } else if (first >= 0xc2 && first <= 0xdf) {
+      need = 1;
+      codePoint = first & 0x1f;
+      min = 0x80;
+    } else if (first >= 0xe0 && first <= 0xef) {
+      need = 2;
+      codePoint = first & 0x0f;
+      min = 0x800;
+    } else if (first >= 0xf0 && first <= 0xf4) {
+      need = 3;
+      codePoint = first & 0x07;
+      min = 0x10000;
+    } else {
+      return null;
+    }
+    for (let k = 1; k <= need; k += 1) {
+      const next = bytes[index + k];
+      if (next === undefined || (next & 0xc0) !== 0x80) {
+        return null;
+      }
+      codePoint = (codePoint << 6) | (next & 0x3f);
+    }
+    if (codePoint < min || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+      return null;
+    }
+    out += String.fromCodePoint(codePoint);
+    index += need + 1;
+  }
+  return out;
+}
