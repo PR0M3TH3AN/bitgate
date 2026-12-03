@@ -1,0 +1,172 @@
+# Keeping the portal's lists: `bitgate lists`
+
+The operator keeps the portal's signed allow and block lists from his own
+machine, with his own key. BitFeed applies them in every feed, and the NSWP
+kit reads the same shape for worlds. The format is in
+[governance-lists.md](governance-lists.md).
+
+**Running it is the owner's step.** Anything that signs or publishes with the
+operator's key is run by him, from his own terminal. No session reads, prints
+or makes his key.
+
+## The lists
+
+| List | What an entry means | Where it lives |
+| --- | --- | --- |
+| `worlds-allowed` | a world the portal shows | the curation set `30004:<operator>:bitportal`, BitPortal's existing host list |
+| `worlds-blocked` | a world blocked | `bitportal:governance:address-deny:v1` |
+| `people-allowed` | a person allowed | `bitportal:governance:user-allow:v1` |
+| `people-blocked` | a person blocked | `bitportal:governance:user-deny:v1` |
+| `topics-allowed` | a hashtag a strict feed is limited to | `bitportal:governance:topic-allow:v1` |
+| `topics-blocked` | a hashtag blocked | `bitportal:governance:topic-deny:v1` |
+| `words-blocked` | a word or phrase blocked | `bitportal:governance:word-deny:v1` |
+
+How to give each entry:
+
+- **A world:** its coordinate `37300:<publisher's hex key>:<name>`, or its
+  `naddr`.
+- **A person:** an `npub` or 64-character hex key.
+- **A hashtag:** written without `#`, e.g. `nostr`.
+- **A word or phrase:** in quotes if it has a space, e.g. `"free money"`.
+- Hashtags and words are lowercased. Everything is stored in the wire form.
+
+These lists are **public**: anyone can read who is allowed and who is
+blocked.
+
+## Running it
+
+Nothing is published to npm, so run it from your BitGate checkout. Install
+once, then use either form:
+
+```bash
+cd ~/Documents/GitHub/bitgate
+npm ci
+node packages/cli/src/bin.js lists show --operator <your npub>
+npm run bitgate -- lists show --operator <your npub>
+```
+
+### See what each list holds (read-only, no key)
+
+```bash
+node packages/cli/src/bin.js lists show --operator <your npub>
+node packages/cli/src/bin.js lists show worlds-blocked --operator <your npub>
+```
+
+### Change one entry
+
+First without `--yes`. This is a dry run: it shows the list before and after,
+and the relays it would send to. **Nothing is signed or sent.**
+
+```bash
+node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher hex>:<world name> --key-file <path to your key file>
+```
+
+If that is the change you meant, run the same line again with `--yes`. Your
+key signs it, and it is sent to each relay, with each relay's answer shown:
+
+```bash
+node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher hex>:<world name> --key-file <path to your key file> --yes
+```
+
+Removing an entry works the same way:
+
+```bash
+node packages/cli/src/bin.js lists remove worlds-blocked 37300:<publisher hex>:<world name> --key-file <path to your key file> --yes
+```
+
+For example: `lists add words-blocked "free money" …`,
+`lists add people-blocked npub1… …`, `lists add topics-blocked spam …`.
+
+### The key file
+
+- It holds one line: your `nsec`, or 64 hex characters.
+- Make it readable by you alone with `chmod 600 <path>`. The command refuses a
+  key file that other users can read.
+- The command reads it in its own process and never prints it.
+- With `--operator` given as well, it refuses a key file that isn't that key.
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--key-file <path>` | your key file; needed for `--yes` |
+| `--operator <npub\|hex>` | whose lists. `show` needs it; `add` and `remove` can take it from the key file |
+| `--yes` | sign and send. Without it, only show what would change |
+| `--new` | start a list that doesn't exist yet |
+| `--namespace <name>` | default `bitportal` |
+| `--relays <urls>` | a comma list. The default is `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.snort.social`, `wss://nostr.mom`, always printed |
+| `--json` | print one JSON object instead of text |
+
+Exit codes: 0 means done, a dry run, or nothing to do; 1 means refused or
+failed; 2 means a usage error.
+
+## What it refuses, and why
+
+It always reads the current list from the relays before writing. It refuses,
+and changes nothing, when:
+
+- **No relay answered.** The current list is unknown, so a new copy could
+  overwrite entries it never saw.
+- **The newest copy can't be read by BitGate's rules.** Its entries are
+  unknown, and it won't write over it blind.
+- **A copy is dated more than ten minutes ahead.** Readers set that copy aside
+  until its time comes, and then it would replace yours.
+- **The list doesn't exist yet and `--new` wasn't given.** A missing list
+  should be a decision, not an accident; a silent relay can look like a
+  missing list.
+- **`--new` was given but the list exists.**
+
+It also:
+
+- checks every copy's signature **before** choosing the newest, so a forged
+  copy can't hide the real list;
+- keeps every other tag of the current copy exactly as it was, including the
+  portal list's title and description, and changes the one entry only;
+- dates the new copy after the current one, even if your clock is behind;
+- before sending, reads its own signed event back by BitGate's rules and
+  checks it holds exactly the planned list, aborting if not.
+
+## Trying it without your key
+
+Against NSWP's stand-in relay, with a throwaway key:
+
+```bash
+node packages/cli/src/bin.js lists show --operator <throwaway npub> --relays ws://127.0.0.1:4313
+```
+
+`packages/cli/test/` runs every case above with throwaway keys and in-memory
+relays, and touches no network.
+
+## Later: an admin panel in the portal (design only)
+
+The same changes, made from the portal, in VR as well as on a flat screen. It
+would use the same core (`planListChange` in `@bitgate/nostr`), so the panel
+and the command produce identical events.
+
+**What the panel would show:**
+- each list with its entries, resolved to names (world titles, profile names),
+  with a note that the lists are public;
+- add and remove controls: from the people in the room, from a door, or by key
+  or address;
+- a preview of the pending change;
+- when the list was last written, and any warnings (unreadable, dated ahead);
+- each relay's answer after sending.
+
+It would replace the portal's current operator editor for the `bitportal`
+world list, so there is one writer.
+
+**What BitLogin would need, to let the operator's key sign from the portal:**
+1. **A narrow grant.** Sign kind 30078 only where the `d` starts with
+   `bitportal:governance:`, and kind 30004 only with `d` = `bitportal`. Only
+   for the portal's own origin, and only when the signed-in key is one of the
+   portal's operators. Never a blanket kind-30078 grant: those kinds stay
+   careful or reserved for every other site.
+2. **Its own confirmation screen per change.** BitLogin works out the change
+   itself: it reads the current copy, checks it, and compares the entries
+   with BitGate's readers. It shows "Block world X", "Allow <name>", "Remove
+   #tag", never the portal's own description of the change. It refuses an
+   event that changes more than the screen shows.
+3. **Confirm and cancel usable in a headset,** as the buy screen is.
+4. **No standing permission.** Each change is confirmed. A merge in BitLogin is
+   a release to bitlogin.network, so this is the owner's word in BitLogin's
+   session.

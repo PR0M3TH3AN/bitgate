@@ -312,6 +312,10 @@ The design was agreed with it; the record is `docs/reports/2026-11-21-lists-answ
   (`readLabelContributions`, `readContributionLists`, `resolveVerifiedRoster`).
 - [x] The shadow-comparison plan for BitUnlock, BitPortal and BitLogin:
   `docs/shadow-comparison.md`. Building it is each project's own work.
+- [x] `bitgate lists show | add | remove`: the operator keeps the portal's lists
+  (`docs/operator-lists.md`).
+- [ ] The portal's admin panel, signing through BitLogin: a design in
+  `docs/operator-lists.md`, to be built once BitLogin has the narrow grant.
 - [ ] Hidden (encrypted) lists, which need a group key. That is a new version,
   coming with NSWP's sealed kind.
 - [ ] Decide whether application-wide lists get an entry cap. Refusing a long

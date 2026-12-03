@@ -9,6 +9,9 @@ export {
   convertBits,
   decodeNpub,
   decodeNote,
+  decodeNaddr,
+  encodeNpub,
+  bech32Encode,
   normalizePubkeyInput,
   normalizeEventIdInput,
 } from "./nip19.js";
@@ -159,3 +162,14 @@ export {
   normalizeTerm,
   resolveTermLists,
 } from "./termLists.js";
+
+export {
+  LIST_MAX_FUTURE_SECONDS,
+  OPERATOR_LISTS,
+  checkPlannedList,
+  chooseCurrentList,
+  normalizeListEntry,
+  operatorListAddress,
+  planListChange,
+  readListEntries,
+} from "./listChange.js";

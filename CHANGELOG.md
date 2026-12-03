@@ -7,6 +7,31 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — `bitgate lists`: the operator keeps the portal's lists
+
+- **`@bitgate/cli`** (`packages/cli`, run as `node packages/cli/src/bin.js` or
+  `npm run bitgate --`): `bitgate lists show | add | remove`. It covers seven
+  lists:
+  - `worlds-allowed`, which is the `bitportal` curation set;
+  - `worlds-blocked`, `people-allowed`, `people-blocked`, `topics-allowed`,
+    `topics-blocked` and `words-blocked`.
+- **How it writes:**
+  - it reads the newest copy from the relays first, checking signatures
+    before choosing;
+  - it refuses rather than overwrite: when no relay answered, when the newest
+    copy is unreadable, when a copy is dated ahead, or for a missing list
+    without `--new`;
+  - it changes one entry and keeps every other tag;
+  - it checks its own signed event before sending;
+  - without `--yes` it is a dry run.
+- **The key** is read only from `--key-file`, by the operator's own process,
+  never printed. A file other users can read is refused.
+- **`planListChange`, `chooseCurrentList`, `checkPlannedList`,
+  `normalizeListEntry`, `operatorListAddress` and `OPERATOR_LISTS`** in
+  `@bitgate/nostr`: the pure core the later admin panel will share.
+- **NIP-19:** `encodeNpub`, `decodeNaddr` and `bech32Encode`.
+- **Guide:** `docs/operator-lists.md`, with the panel's design.
+
 ### Added — term lists: hashtags and words, for feeds
 
 - **Three new scopes** in the application-wide grammar: `topic-deny` (`t`),
