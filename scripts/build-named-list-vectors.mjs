@@ -41,6 +41,7 @@ const DAVE = person(4);
 const EVE = person(5);
 const listing = (/** @type {string} */ seller, /** @type {string} */ name) => `30078:${seller}:${name}`;
 const item = (/** @type {string} */ maker, /** @type {string} */ name) => `37303:${maker}:${name}`;
+const world = (/** @type {string} */ publisher, /** @type {string} */ name) => `37300:${publisher}:${name}`;
 /** A template with tags added as written, valid or not. */
 const withRawTags = (/** @type {{ kind: number, content: string, tags: string[][] }} */ template, /** @type {string[][]} */ tags) => ({
   ...template,
@@ -87,7 +88,7 @@ export function buildNamedVectors() {
     notNamed: sign({ kind: 30078, content: "", tags: [["d", "bitunlock:governance:user-allow:v1"], ["p", DAVE]] }, CURATOR_SK),
     // The portal operator's item lists (NSWP-17 items, kind 37303), signed by the root.
     itemsAllowed: sign(encodeNamedList("items-allowed", [address(item(ALICE, "lantern")), address(item(ALICE, "both")), address(item(BOB, "gift"))]), ROOT_SK),
-    itemsBlocked: sign(withRawTags(encodeNamedList("items-blocked", [address(item(ALICE, "old-book")), address(item(ALICE, "both"))]), [
+    itemsBlocked: sign(withRawTags(encodeNamedList("items-blocked", [address(item(ALICE, "old-book")), address(item(ALICE, "both")), address(item(ROOT, "operator-item"))]), [
       // Kept: colons and spaces are part of the name, never trimmed.
       ["a", item(ALICE, "name: with colon ")],
       // Skipped, each counted: a world, a listing, a 129-character name, a control character.
@@ -98,6 +99,11 @@ export function buildNamedVectors() {
     ]), ROOT_SK),
     itemMakersAllowed: sign(encodeNamedList("item-makers-allowed", users(CAROL)), ROOT_SK),
     itemMakersBlocked: sign(encodeNamedList("item-makers-blocked", users(DAVE)), ROOT_SK),
+    // The portal's worlds blocked (kind 37300), signed by the root; an item and a listing in it are skipped.
+    worldsBlocked: sign(withRawTags(encodeNamedList("worlds-blocked", [address(world(ALICE, "bad-world")), address(world(ROOT, "operator-world"))]), [
+      ["a", item(ALICE, "lantern")],
+      ["a", listing(ALICE, "song-1")],
+    ]), ROOT_SK),
     // The portal's people-blocked: BOB, and the operator itself, which a people-block never reaches.
     portalPeopleBlocked: sign(encodeNamedList("portal-people-blocked", users(BOB, ROOT)), ROOT_SK),
   };
@@ -115,9 +121,12 @@ export function buildNamedVectors() {
     { name: "items-allowed", event: "itemsAllowed", expect: { ok: true, list: "items-allowed", scope: "address-allow", entries: [item(ALICE, "lantern"), item(ALICE, "both"), item(BOB, "gift")].sort() } },
     { name: "items-blocked", note: "Items only (kind 37303), names kept exactly; a world, a listing, an over-long name and a control character are skipped and counted.",
       event: "itemsBlocked", expect: { ok: true, list: "items-blocked", scope: "address-deny",
-        entries: [item(ALICE, "old-book"), item(ALICE, "both"), item(ALICE, "name: with colon ")].sort(), skipped: 4 } },
+        entries: [item(ALICE, "old-book"), item(ALICE, "both"), item(ROOT, "operator-item"), item(ALICE, "name: with colon ")].sort(), skipped: 4 } },
     { name: "item-makers-allowed", event: "itemMakersAllowed", expect: { ok: true, list: "item-makers-allowed", scope: "user-allow", entries: [CAROL] } },
     { name: "item-makers-blocked", event: "itemMakersBlocked", expect: { ok: true, list: "item-makers-blocked", scope: "user-deny", entries: [DAVE] } },
+    { name: "worlds-blocked", note: "Worlds only (kind 37300); an item and a listing are skipped and counted.",
+      event: "worldsBlocked", expect: { ok: true, list: "worlds-blocked", scope: "address-deny",
+        entries: [world(ALICE, "bad-world"), world(ROOT, "operator-world")].sort(), skipped: 2 } },
     { name: "portal-people-blocked", note: "The portal's own people-blocked (bitportal), not BitUnlock's.",
       event: "portalPeopleBlocked", expect: { ok: true, list: "portal-people-blocked", scope: "user-deny", entries: [BOB, ROOT].sort() } },
     { name: "a-stranger-can-publish-a-named-list", note: "It reads; it just counts for nothing without the capability (see decisions).",
@@ -162,19 +171,27 @@ export function buildNamedVectors() {
     shown("item-shown", item(ALICE, "both"), "hide", "Allowed and blocked: the block wins (and the allowed list isn't read here)."),
     shown("item-shown", item(DAVE, "any"), "hide", "Its maker is on item-makers-blocked."),
     shown("item-shown", item(BOB, "gift"), "hide", "Its maker is on the portal's people-blocked, which reaches a person's items."),
-    shown("item-shown", item(ROOT, "operator-item"), "allow", "The operator is on people-blocked, but a people-block never applies to an operator."),
+    shown("item-shown", item(ROOT, "operator-item"), "allow",
+      "Nothing an operator authored can be blocked: this item is on items-blocked and the operator on people-blocked, and it is shown."),
+    shown("world-shown", world(EVE, "park"), "allow", "Not blocked: shown."),
+    shown("world-shown", world(ALICE, "bad-world"), "hide", "On worlds-blocked."),
+    shown("world-shown", world(BOB, "plaza"), "hide", "Its publisher is on the portal's people-blocked, which reaches their worlds."),
+    shown("world-shown", world(ROOT, "operator-world"), "allow",
+      "Nothing an operator published can be blocked: on worlds-blocked, its publisher on people-blocked, and shown."),
     shown("item-shown-curated", item(ALICE, "lantern"), "allow", "On items-allowed."),
     shown("item-shown-curated", item(ALICE, "kite"), "hide", "Curated: not allowed, nor is its maker."),
     shown("item-shown-curated", item(CAROL, "anything"), "allow", "Its maker is on item-makers-allowed."),
     shown("item-shown-curated", item(ALICE, "both"), "hide", "Allowed and blocked: the block wins."),
     shown("item-shown-curated", item(BOB, "gift"), "hide", "Allowed, but its maker is on the portal's people-blocked."),
     shown("item-shown-curated", item(EVE, "kite"), "hide", "Curated: nothing allows it."),
-    shown("item-shown-curated", item(ROOT, "operator-item"), "allow", "Curated, not listed, but an operator's own items pass as allowed."),
+    shown("item-shown-curated", item(ROOT, "operator-item"), "allow",
+      "Curated and not allowed, yet blocked by item and by person: an operator's own item passes all the same."),
+    shown("item-shown-curated", item(ROOT, "unlisted"), "allow", "Curated, not listed, not blocked: an operator's own items pass as allowed."),
   ];
 
   return {
     description:
-      "The named-lists vocabulary (docs/governance-lists.md, \"Named lists\"). `events` are everything relays returned. A reader checks every signature FIRST, then keeps the newest passing copy per signer and d (a forged copy may keep the genuine id and claim to be newer), builds the authority from the root's role document (root = keys.root, roles from NAMED_LIST_ROLES), and answers each decision from the lists the vocabulary names for it. Selling and paying decisions answer on the transaction dimension; item decisions (item-shown, item-shown-curated) answer on visibility, allow or hide. The root (keys.root) is the operator, whose own keys no people-block reaches. Secret keys 1, 2 and 3 are public test keys.",
+      "The named-lists vocabulary (docs/governance-lists.md, \"Named lists\"). `events` are everything relays returned. A reader checks every signature FIRST, then keeps the newest passing copy per signer and d (a forged copy may keep the genuine id and claim to be newer), builds the authority from the root's role document (root = keys.root, roles from NAMED_LIST_ROLES), and answers each decision from the lists the vocabulary names for it. Selling and paying decisions answer on the transaction dimension; item and world decisions (item-shown, item-shown-curated, world-shown) answer on visibility, allow or hide. The root (keys.root) is the operator, whose own keys no people-block reaches. Secret keys 1, 2 and 3 are public test keys.",
     format: "bitgate-named-lists-vectors/1",
     keys: { root: ROOT, curator: CURATOR, stranger: STRANGER, people: { alice: ALICE, bob: BOB, carol: CAROL, dave: DAVE } },
     events,

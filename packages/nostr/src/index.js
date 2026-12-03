@@ -146,6 +146,8 @@ export {
   namedListOf,
   parseListingCoordinate,
   parseItemCoordinate,
+  parseWorldCoordinate,
+  WORLD_COORDINATE,
   ITEM_COORDINATE,
   readNamedList,
   resolveNamedLists,

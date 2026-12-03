@@ -397,9 +397,18 @@ dimension:
 | `may-sell-listing` | `listings-blocked`, `people-blocked` (through the listing's seller) | allowed unless blocked |
 | `may-sell-listing-curated` | `listings-allowed`, `listings-blocked`, `people-blocked` | denied (see below) |
 | `item-shown` | `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | shown unless blocked |
+| `world-shown` | `worlds-blocked`, `portal-people-blocked` | shown unless blocked |
 | `item-shown-curated` | `items-allowed`, `item-makers-allowed`, `items-blocked`, `item-makers-blocked`, `portal-people-blocked` | hidden |
 
-**The item decisions answer on visibility** (allow or hide), not
+**Worlds blocked** are in the vocabulary too: `worlds-blocked`
+(`bitportal:governance:address-deny:v1`), the same word and list as the
+command's. Its entries are worlds only, `^37300:[0-9a-f]{64}:<name>$` with a
+name of 1 to 128 characters and no control characters, kept exactly
+(`parseWorldCoordinate`, `WORLD_COORDINATE`). A world is hidden when it, or
+its publisher (through the portal's `people-blocked`), is blocked. Worlds
+allowed stay in the NSWP-08 curation set, read as it is.
+
+**The item and world decisions answer on visibility** (allow or hide), not
 transaction. They follow BitFeed's `access.lists` on two edges, pinned in
 the vectors so both readers agree:
 
@@ -412,10 +421,20 @@ the vectors so both readers agree:
 isn't blocked: a block beats an allow, including a maker's or a person's
 block.
 
-**Open (asked of the orchestrator, 2026-12-03):** BitGate's protection is
-wider than these two edges. No administrative denial applies to anything a
-protected key authored, so `items-blocked` cannot block an operator's own
-item. The vectors leave that case out until it is agreed with BitFeed.
+**Nothing an operator authored can be blocked by any list,** an address
+block included. An operator's own item stays shown even when it is on
+`items-blocked`, and the vectors pin this. The orchestrator decided it on
+2026-12-03, and BitFeed is being brought to the same rule. An operator who
+doesn't want one of their own items or worlds shown stops offering or listing
+it, rather than blocking it.
+
+**Who counts as an operator:**
+- **In BitGate:** the root, plus any key the root's role document names
+  `protected`.
+- **In BitFeed:** only the operators and the shipped list's signer; it has
+  nothing like the `protected` keys of a role document.
+
+So where the two readers must agree, give no extra `protected` keys.
 
 - **Blocked beats allowed** in every decision.
 - **The root is never gated.**
@@ -580,6 +599,8 @@ used:
 - The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
   `item-makers-blocked`, the namespace `bitportal.items` and their `d`
   strings were given by the orchestrator on 2026-12-03.
+- `worlds-blocked` in the vocabulary (the command's word and list) and the
+  decision `world-shown` were given on 2026-12-03.
 - The item decisions `item-shown` and `item-shown-curated`, and the
   vocabulary name `portal-people-blocked` for
   `bitportal:governance:user-deny:v1`, were given on 2026-12-03.

@@ -34,6 +34,9 @@ or makes his key.
   blocked maker, is blocked.
 - **`people-blocked` also blocks that person's items.** There is no fifth list
   for it; readers apply it.
+- **Nothing you published yourself can be blocked,** by any list. A block on
+  your own item or world, or on your own key, is ignored. To stop showing one
+  of your own, stop offering or listing it.
 - **If a list can't be read,** an allowed list that can't be read allows
   nothing, and a blocked list that can't be read blocks nothing, as in BitFeed.
 
