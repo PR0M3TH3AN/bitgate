@@ -209,6 +209,8 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
     </tbody>
   </table>
 
+  <p>Any NIP-01 check will do, nostr-tools' <code>verifyEvent</code> included: every reader checks, and then uses, a fresh copy of the event's seven fields, so a verdict cached on an object never stands in for a check.</p>
+
   <ol class="step-list">
     <li>
       <h3>See what a list holds</h3>

@@ -19,7 +19,7 @@
 
 import { decodeContribution, isCanonicalGovernanceEvent } from "./canonical.js";
 import { decodeLabels, labelsToContributions } from "./labels.js";
-import { selectReplaceable } from "./replaceable.js";
+import { eventFields, selectReplaceable } from "./replaceable.js";
 import { resolveAuthorityRoster } from "./roster.js";
 
 /**
@@ -59,14 +59,17 @@ export function keepVerified(events, verify) {
   const kept = [];
   let unverified = 0;
   for (const event of Array.isArray(events) ? events : []) {
+    // Checked and kept as a fresh copy: a verdict a verifier cached on the
+    // caller's object (nostr-tools does) never carries over. See eventFields.
+    const fresh = eventFields(event);
     let ok = false;
     try {
-      ok = verify(/** @type {NostrEvent} */ (event)) === true;
+      ok = fresh !== null && verify(fresh) === true;
     } catch {
       ok = false;
     }
-    if (ok) {
-      kept.push(/** @type {NostrEvent} */ (event));
+    if (ok && fresh) {
+      kept.push(fresh);
     } else {
       unverified += 1;
     }

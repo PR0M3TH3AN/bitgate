@@ -121,7 +121,9 @@ copy.
     curator's named lists and the root's role document from
     `SERVICE_RELAYS` with the existing `SimplePool`.
   - Each event is checked with the existing `verifyEvent` from
-    nostr-tools, passed to BitGate's readers as `verify`.
+    nostr-tools, passed to BitGate's readers as `verify`. The readers check
+    a fresh copy of each event's seven fields, so the verdict nostr-tools
+    caches on an object never stands in for a check.
   - The verified events are stored as they are in a D1 table of BitUnlock's
     choosing.
   - A request reads only D1. Freshness limit: 48 hours since the last good

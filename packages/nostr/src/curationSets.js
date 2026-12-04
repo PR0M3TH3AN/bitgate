@@ -13,7 +13,7 @@
 // `resolveCurationSet` add what governance needs on top: a required
 // signature check, and choosing the current copy by its signer.
 
-import { selectLatest } from "./replaceable.js";
+import { eventFields, selectLatest } from "./replaceable.js";
 
 /**
  * @typedef {import('./replaceable.js').NostrEvent} NostrEvent
@@ -222,17 +222,19 @@ export function parseCurationSet(input, { requireSigned = false, addressKind = N
  * Read a curation set for governance: structure as NSWP-08, plus a signature
  * check, which is required. A list is its curator's word and nobody else's.
  *
- * @param {unknown} event
+ * @param {unknown} handed - The event
  * @param {Object} options
  * @param {(event: NostrEvent) => boolean} options.verify - NIP-01 id and
  *   signature check; anything but `true` is a failed check
  * @param {number} [options.addressKind] - Defaults to 37300 (worlds)
  * @returns {CurationSetRead|CurationSetRefusal}
  */
-export function readCurationSet(event, { verify, addressKind } = /** @type {any} */ ({})) {
+export function readCurationSet(handed, { verify, addressKind } = /** @type {any} */ ({})) {
   if (typeof verify !== "function") {
     return { ok: false, reason: "no_verifier" };
   }
+  // A fresh copy, checked and then used: see eventFields.
+  const event = eventFields(handed) ?? handed;
   const parsed = parseCurationSet(event, { requireSigned: true, addressKind });
   if (!parsed.valid || !parsed.list) {
     return { ok: false, reason: "invalid", errors: parsed.errors };
@@ -305,10 +307,12 @@ export function resolveCurationSet(events, { coordinate, pubkey, d, verify, now,
   const futureDated = [];
   const seen = new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    if (!isSignedShape(event)) {
+    // A fresh copy, checked and then used: see eventFields.
+    const fresh = eventFields(event);
+    if (!isSignedShape(fresh)) {
       continue;
     }
-    const e = /** @type {NostrEvent} */ (event);
+    const e = /** @type {NostrEvent} */ (fresh);
     if (e.kind !== CURATION_SET_KIND || e.pubkey !== pubkey || seen.has(e.id)) {
       continue;
     }
