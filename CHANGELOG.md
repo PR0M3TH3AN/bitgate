@@ -7,6 +7,25 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Fixed — a verdict cached on an event never stands in for a check
+
+- **Every reader checks, and then uses, a fresh copy of the event's seven
+  fields** (`eventFields`, new in `@bitgate/nostr`): `readNamedList`,
+  `resolveNamedLists`, `resolveTermLists`, `decodeScopedList`,
+  `resolveScopedList`, `readCurationSet`, `resolveCurationSet`,
+  `chooseCurrentList`, `checkPlannedList`, `keepVerified` (so
+  `readLabelContributions`, `readContributionLists` and
+  `resolveVerifiedRoster`), `verifyEvents`, and the runtime's `ingestEvent`,
+  `ingestVerified` and loaders. nostr-tools' `verifyEvent` caches its verdict
+  on the object under a symbol, and a spread copy carries it. So an event
+  checked once, then copied with a field changed and handed to a reader with
+  that `verifyEvent`, used to be believed without a check. BitGate's own
+  `verifyEvent` caches nothing. Found by BitUnlock in its own readers.
+- **Tests:** `tests/security/cached-verdict.test.js` hands each reader such a
+  copy; all eight reader tests failed before this change.
+- **Docs and site:** `governance-lists.md`, `shadow-comparison.md`, the README
+  and the site's docs page.
+
 ### Changed — a listing may be any addressable kind; added `shops`
 
 - **`parseListingCoordinate` / `LISTING_COORDINATE` take kinds 30000 to

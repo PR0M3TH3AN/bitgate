@@ -589,6 +589,15 @@ replacement, so no unsigned event can replace a list.
 counts as a failed check, including a promise. The standalone `bitgate.js`
 carries no crypto, so it takes the application's own check.
 
+**Each reader checks, and then uses, a fresh copy of the event's seven
+fields** (`id`, `pubkey`, `created_at`, `kind`, `tags`, `content`, `sig`;
+exported as `eventFields`), never the object it was handed. Some checks
+remember their verdict on the object: nostr-tools' `verifyEvent` keeps it
+under a symbol, and a spread copy (`{ ...event, tags }`) carries it, so a
+copy changed after one genuine check would otherwise be believed unchecked.
+With the fresh copy, any NIP-01 check is safe to pass, nostr-tools' included.
+The runtime does the same in `ingestEvent`, `ingestVerified` and its loaders.
+
 The structure-only codecs (`decodeLabels`, `labelsToContributions`,
 `decodeContribution`, `resolveAuthorityRoster`, `parseCurationSet`) are
 unchanged, for callers that verify upstream, as the runtime does.

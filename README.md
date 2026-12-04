@@ -182,7 +182,9 @@ No bundler? `npm run build:standalone` produces `packages/standalone/dist/bitgat
 ESM file. Self-host it and `import { evaluateTarget, readLabelContributions } from "./bitgate.js"`;
 everything in this section works from that single file. It carries no crypto, so
 pass the signature check you already have (`verifyEvent` from nostr-tools, or
-your own) as `verify`.
+your own) as `verify`. Every reader checks a fresh copy of the event's seven
+fields, so a verdict nostr-tools cached on your object never carries over to a
+changed copy of it.
 
 The soft dimension, `ranking`, feeds an ordering rather than a gate:
 `decision.ranking` is `{ effect: "normal" | "downrank", weight }`, which an app

@@ -32,6 +32,7 @@ import {
   decodeRelayList,
   decodeReport,
   decodeRoles,
+  eventFields,
   groupAuthorsByWriteRelay,
   labelsToContributions,
   selectReplaceable,
@@ -352,10 +353,17 @@ export class GovernanceRuntime extends Emitter {
    * Unrecognized events are counted rather than thrown on: relays return what
    * they like, and an unknown kind is not an error condition.
    *
-   * @param {NostrEvent} event
+   * @param {NostrEvent} handed - The event
+   * @param {{ verified?: boolean }} [options] - `verified: true` claims the
+   *   caller already checked this very object's signature
    * @returns {boolean} Whether the event was recognized
    */
-  ingestEvent(event, { verified = false } = {}) {
+  ingestEvent(handed, { verified = false } = {}) {
+    // Unless a loader here already checked it (and handed in its own fresh
+    // copy), the caller's object is checked and used as a fresh copy of its
+    // seven fields: a verdict a verifier cached on that object (nostr-tools
+    // does) never carries over to a changed copy. See eventFields.
+    const event = verified ? handed : eventFields(handed);
     if (!event || typeof event.kind !== "number") {
       return false;
     }
@@ -550,6 +558,7 @@ export class GovernanceRuntime extends Emitter {
         this.diagnostics.rejectedSignatures += 1;
         return false;
       }
+      return this.ingestEvent(ok, { verified: true });
     }
     return this.ingestEvent(event, { verified: true });
   }
@@ -693,6 +702,7 @@ export class GovernanceRuntime extends Emitter {
       if (!verified) {
         return false;
       }
+      return this.ingestEvent(verified, { verified: true });
     }
     return this.ingestEvent(event, { verified: true });
   }

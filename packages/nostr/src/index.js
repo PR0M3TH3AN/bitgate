@@ -23,6 +23,7 @@ export {
   selectReplaceable,
   selectLatest,
   verifyEvents,
+  eventFields,
 } from "./replaceable.js";
 
 export {

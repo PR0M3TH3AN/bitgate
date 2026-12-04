@@ -11,7 +11,7 @@
 import { decodeContribution, CANONICAL_KIND } from "./canonical.js";
 import { CURATION_SET_KIND, parseCurationSet } from "./curationSets.js";
 import { decodeNaddr, normalizePubkeyInput } from "./nip19.js";
-import { selectLatest } from "./replaceable.js";
+import { eventFields, selectLatest } from "./replaceable.js";
 import { decodeTermList, normalizeTerm } from "./termLists.js";
 
 /**
@@ -267,7 +267,8 @@ export function chooseCurrentList(word, events, { namespace, operator, verify, n
   let unverified = 0;
   const seen = new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    const e = /** @type {any} */ (event);
+    // A fresh copy, checked and then used: see eventFields.
+    const e = /** @type {any} */ (eventFields(event));
     if (!e || typeof e !== "object" || e.kind !== kind || e.pubkey !== operator || !Array.isArray(e.tags)) {
       continue;
     }
@@ -378,12 +379,17 @@ export function planListChange(current, { word, op, entry, namespace, operator, 
  * BitGate's own rules, as exactly the planned list?
  *
  * @param {string} word
- * @param {NostrEvent} signed
+ * @param {NostrEvent} handed - The signed event
  * @param {{ after: string[] }} plan
  * @param {{ namespace: string, operator: string, verify: (event: NostrEvent) => boolean }} options
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-export function checkPlannedList(word, signed, plan, { namespace, operator, verify }) {
+export function checkPlannedList(word, handed, plan, { namespace, operator, verify }) {
+  // A fresh copy, checked and then used: see eventFields.
+  const signed = eventFields(handed);
+  if (!signed) {
+    return { ok: false, reason: "the signed event does not pass its signature check" };
+  }
   let verified = false;
   try {
     verified = verify(signed) === true;

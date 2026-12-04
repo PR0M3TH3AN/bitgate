@@ -17,7 +17,7 @@
 // vectors/governance-lists/term-lists.json.
 
 import { CANONICAL_KIND, parseIdentifier } from "./canonical.js";
-import { getTagValue, getTags, selectReplaceable } from "./replaceable.js";
+import { eventFields, getTagValue, getTags, selectReplaceable } from "./replaceable.js";
 
 /**
  * @typedef {import('./replaceable.js').NostrEvent} NostrEvent
@@ -196,8 +196,10 @@ export function resolveTermLists(events, { verify, namespace } = /** @type {any}
   /** @type {NostrEvent[]} */
   const candidates = [];
   let unverified = 0;
-  for (const event of Array.isArray(events) ? events : []) {
-    const list = decodeTermList(event);
+  for (const handed of Array.isArray(events) ? events : []) {
+    // A fresh copy, checked and then used: see eventFields.
+    const event = eventFields(handed);
+    const list = event && decodeTermList(event);
     if (!list || (namespace !== undefined && list.namespace !== namespace)) {
       continue;
     }

@@ -20,7 +20,7 @@
 import { DEFAULT_ROLE_CAPABILITIES } from "@bitgate/core";
 
 import { canonicalIdentifier, decodeContribution, encodeContribution, CANONICAL_KIND } from "./canonical.js";
-import { getTags, selectReplaceable } from "./replaceable.js";
+import { eventFields, getTags, selectReplaceable } from "./replaceable.js";
 
 /**
  * @typedef {import('./replaceable.js').NostrEvent} NostrEvent
@@ -261,7 +261,7 @@ export function encodeNamedList(name, targets) {
 /**
  * Read one named list.
  *
- * @param {unknown} event
+ * @param {unknown} handed - The event
  * @param {Object} options
  * @param {(event: NostrEvent) => boolean} options.verify - Required; anything but `true` fails
  * Entries that do not fit are skipped and counted: a person must be 64
@@ -270,10 +270,12 @@ export function encodeNamedList(name, targets) {
  * @returns {{ ok: true, name: string, contribution: Contribution, skipped: number }
  *   | { ok: false, reason: "no_verifier" | "not_a_named_list" | "invalid" | "bad_signature" }}
  */
-export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
+export function readNamedList(handed, { verify } = /** @type {any} */ ({})) {
   if (typeof verify !== "function") {
     return { ok: false, reason: "no_verifier" };
   }
+  // A fresh copy, checked and then used: see eventFields.
+  const event = eventFields(handed);
   const name = namedListOf(event);
   if (!name) {
     return { ok: false, reason: "not_a_named_list" };
@@ -346,7 +348,9 @@ export function resolveNamedLists(events, { verify } = /** @type {any} */ ({})) 
   /** @type {NostrEvent[]} */
   const candidates = [];
   let unverified = 0;
-  for (const event of Array.isArray(events) ? events : []) {
+  for (const handed of Array.isArray(events) ? events : []) {
+    // A fresh copy, checked and then used: see eventFields.
+    const event = eventFields(handed);
     if (!namedListOf(event)) {
       continue;
     }
