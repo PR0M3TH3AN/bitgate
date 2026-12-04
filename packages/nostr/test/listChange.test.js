@@ -13,6 +13,7 @@ import {
   normalizeListEntry,
   operatorListAddress,
   planListChange,
+  planNewList,
 } from "../src/listChange.js";
 import { bech32Encode, convertBits, decodeNaddr, decodeNpub, encodeNpub } from "../src/nip19.js";
 
@@ -133,6 +134,31 @@ describe("planListChange and checkPlannedList", () => {
 
     const tampered = { ...good, tags: [...good.tags, ["a", `37300:${MAKER}:smuggled`]] };
     expect(checkPlannedList("worlds-blocked", tampered, plan, { namespace: NS, operator: OPERATOR, verify: verifyEvent }).ok).toBe(false);
+  });
+
+  it("plans a list started empty: the tags a list starts with, and no entry", () => {
+    const plan = planNewList({ word: "people-blocked", namespace: NS, operator: OPERATOR, now: 1_764_700_000 });
+    expect(plan).toMatchObject({ status: "changed", before: [], after: [], added: [], removed: [], created: true });
+    expect(plan.template).toEqual({
+      kind: 30078,
+      content: "",
+      created_at: 1_764_700_000,
+      tags: [["d", "bitportal:governance:user-deny:v1"], ["v", "1"], ["client", "bitgate"], ["scope", "user-deny"]],
+    });
+    // The same start add --new makes, minus its entry.
+    const started = planListChange(null, { word: "people-blocked", op: "add", entry: MAKER, namespace: NS, operator: OPERATOR, now: 1_764_700_000 });
+    if (started.status !== "changed") throw new Error("expected a change");
+    expect(started.template.tags.slice(0, -1)).toEqual(plan.template.tags);
+
+    const options = { namespace: NS, operator: OPERATOR, verify: verifyEvent };
+    expect(checkPlannedList("people-blocked", sign(plan.template), plan, options)).toEqual({ ok: true });
+    const smuggled = sign({ ...plan.template, tags: [...plan.template.tags, ["p", MAKER]] });
+    expect(checkPlannedList("people-blocked", smuggled, plan, options)).toEqual({
+      ok: false,
+      reason: "the signed event's entries differ from the planned list",
+    });
+    expect(() => planNewList({ word: "people-blocked", namespace: NS, operator: OPERATOR, now: 1.5 })).toThrow(TypeError);
+    expect(() => planNewList({ word: "everything", namespace: NS, operator: OPERATOR, now: 1 })).toThrow();
   });
 
   it("chooses the newest genuine copy and sets future-dated ones aside", () => {

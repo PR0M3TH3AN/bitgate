@@ -342,14 +342,7 @@ export function planListChange(current, { word, op, entry, namespace, operator, 
   }
 
   /** @type {string[][]} */
-  let tags;
-  if (current) {
-    tags = current.tags.map((tag) => [...tag]);
-  } else if (list.kind === CURATION_SET_KIND) {
-    tags = [["d", d], ["title", namespace], ["alt", `A list of spatial worlds: ${namespace}`]];
-  } else {
-    tags = [["d", d], ["v", "1"], ["client", "bitgate"], ["scope", /** @type {string} */ (list.scope)]];
-  }
+  let tags = current ? current.tags.map((tag) => [...tag]) : startingTags(word, { namespace, d });
   if (op === "add") {
     tags.push([list.tag, entry]);
   } else {
@@ -371,6 +364,52 @@ export function planListChange(current, { word, op, entry, namespace, operator, 
     added: op === "add" ? [entry] : [],
     removed: op === "remove" ? [entry] : [],
     created: !current,
+  };
+}
+
+/**
+ * The tags a list starts with, before any entry: `d`, and for a governance
+ * list its `v`, `client` and `scope`; for the curation set a title and alt.
+ * @param {string} word
+ * @param {{ namespace: string, d: string }} where
+ * @returns {string[][]}
+ */
+function startingTags(word, { namespace, d }) {
+  const list = listOf(word);
+  if (list.kind === CURATION_SET_KIND) {
+    return [["d", d], ["title", namespace], ["alt", `A list of spatial worlds: ${namespace}`]];
+  }
+  return [["d", d], ["v", "1"], ["client", "bitgate"], ["scope", /** @type {string} */ (list.scope)]];
+}
+
+/**
+ * Plan a list started with no entries.
+ *
+ * A list never published can't be told from one not yet read: both are "not
+ * found". An empty list that exists says "read, and nothing on it". So an
+ * operator with nobody blocked publishes the deny lists empty, and readers
+ * that hold back until the lists are read can go on.
+ *
+ * The event is exactly what `planListChange` would start a list with, minus
+ * the entry: the same tags, empty content, `created_at` = `now`. The caller
+ * decides whether starting one is allowed (only where no copy exists).
+ *
+ * @param {{ word: string, namespace: string, operator: string, now: number }} start
+ * @returns {{ status: "changed", template: ListTemplate, before: string[], after: string[], added: string[], removed: string[], created: true }}
+ */
+export function planNewList({ word, namespace, operator, now }) {
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  if (!Number.isInteger(now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  return {
+    status: "changed",
+    template: { kind, content: "", tags: startingTags(word, { namespace, d }), created_at: now },
+    before: [],
+    after: [],
+    added: [],
+    removed: [],
+    created: true,
   };
 }
 

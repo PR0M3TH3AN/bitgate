@@ -176,5 +176,6 @@ export {
   normalizeListEntry,
   operatorListAddress,
   planListChange,
+  planNewList,
   readListEntries,
 } from "./listChange.js";

@@ -108,6 +108,42 @@ For example: `lists add words-blocked "free money" …`,
 `lists add items-blocked 37303:<maker hex>:<item name> …`,
 `lists add item-makers-blocked npub1… …`.
 
+### Starting a list empty, so readers know you have none blocked
+
+A list you never published can't be told apart from one that hasn't been read
+yet: a reader gets "not found" either way. A reader that holds strangers' worlds
+back until your block lists have been read, as BitPortal does, has to keep
+waiting on a list that doesn't exist. An empty list that exists reads as
+"read, and nobody on it", so the reader can go on.
+
+So if you have nobody blocked, publish the block lists empty. `lists new`
+starts a list with no entries. As with `add`, it is a dry run first:
+
+```bash
+node packages/cli/src/bin.js lists new people-blocked --key-file <path to your key file>
+```
+
+It shows `NEW LIST`, `before: 0 entries`, `after: 0 entries`, and the relays.
+Then the same line with `--yes` signs and sends a list holding only its `d`,
+`v`, `client` and `scope` tags, and no entry:
+
+```bash
+node packages/cli/src/bin.js lists new people-blocked --key-file <path to your key file> --yes
+```
+
+- It works for every list here: the item lists go under `--namespace`'s
+  `.items`, and `shops` is always `bitunlock.shops`.
+- It refuses, and changes nothing, wherever `add --new` refuses: no relay
+  answered, a copy dated more than ten minutes ahead, a newest copy it can't
+  read. It also refuses if any copy of the list exists, even an empty one,
+  and names that copy.
+- Before sending, it reads its own signed event back and checks that it names
+  nobody.
+- An **allow** list started empty (`worlds-allowed`, `people-allowed`,
+  `topics-allowed`, `items-allowed`, `item-makers-allowed`) allows nothing,
+  wherever a reader limits itself to that list. The dry run says so. The
+  block lists are the ones to start empty.
+
 ### Trying it on a test world
 
 Block a demo "bad" world, see it work, then undo it. Each step is one line
@@ -169,9 +205,9 @@ why" below.
 | Flag | Meaning |
 | --- | --- |
 | `--key-file <path>` | your key file; needed for `--yes` |
-| `--operator <npub\|hex>` | whose lists. `show` needs it; `add` and `remove` can take it from the key file |
+| `--operator <npub\|hex>` | whose lists. `show` needs it; `add`, `remove` and `new` can take it from the key file |
 | `--yes` | sign and send. Without it, only show what would change |
-| `--new` | start a list that doesn't exist yet |
+| `--new` | with `add`: start a list that doesn't exist yet, with that entry. (`lists new` starts one with none, and takes no `--new`) |
 | `--namespace <name>` | default `bitportal`; the item lists use `<name>.items` |
 | `--relays <urls>` | a comma list. The default is `wss://nos.lol`, `wss://relay.primal.net`, `wss://relay.snort.social`, `wss://nostr.mom`, always printed |
 | `--json` | print one JSON object instead of text |
@@ -193,7 +229,8 @@ and changes nothing, when:
 - **The list doesn't exist yet and `--new` wasn't given.** A missing list
   should be a decision, not an accident; a silent relay can look like a
   missing list.
-- **`--new` was given but the list exists.**
+- **`--new` was given but the list exists,** or `lists new` was run when a
+  copy of the list exists, even an empty one.
 
 It also:
 
