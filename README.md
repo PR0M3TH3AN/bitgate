@@ -290,7 +290,12 @@ The operator keeps the portal's lists from his own machine:
 node packages/cli/src/bin.js lists show --operator <npub>
 node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file>         # a dry run
 node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file> --yes   # sign and send
+node packages/cli/src/bin.js lists new people-blocked --key-file <key file> --yes                             # start it empty
 ```
+
+`lists new` publishes a list with no entries. An unpublished list reads as
+"not found", which a reader can't tell from "not read yet"; an empty one reads
+as "nobody blocked". See [Starting a list empty](docs/operator-lists.md#starting-a-list-empty-so-readers-know-you-have-none-blocked).
 
 It covers `worlds-allowed`, `worlds-blocked`, `people-allowed`,
 `people-blocked`, `topics-allowed`, `topics-blocked`, `words-blocked`,

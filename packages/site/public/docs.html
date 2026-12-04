@@ -227,6 +227,11 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
       <p>The same line with <code>--yes</code>. Undo it with <code>lists remove</code>.</p>
       <pre><code>node packages/cli/src/bin.js lists add worlds-blocked 37300:&lt;publisher&gt;:&lt;name&gt; --key-file &lt;your key file&gt; --yes</code></pre>
     </li>
+    <li>
+      <h3>Nobody blocked? Publish the list empty</h3>
+      <p>A list never published reads as &ldquo;not found&rdquo;, which a reader can't tell from &ldquo;not read yet&rdquo;. An empty one reads as &ldquo;nobody on it&rdquo;. <code>lists new</code> starts a list with no entries, a dry run until <code>--yes</code>, and refuses if any copy of the list exists.</p>
+      <pre><code>node packages/cli/src/bin.js lists new people-blocked --key-file &lt;your key file&gt; --yes</code></pre>
+    </li>
   </ol>
 
   <div class="callout">

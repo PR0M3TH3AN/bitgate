@@ -7,6 +7,23 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — `bitgate lists new`: start a list with no entries
+
+- **`bitgate lists new <list>`** publishes a list holding only its `d`, `v`,
+  `client` and `scope` tags (the curation set: `d`, title, alt). A list never
+  published reads as "not found", which a reader can't tell from "not read
+  yet"; an empty one reads as "read, nobody on it". So an operator with nobody
+  blocked can say so, and readers that hold back until the deny lists are read
+  can go on.
+- It is a dry run without `--yes`. It refuses wherever `add --new` refuses, and
+  wherever any copy of the list exists. It self-checks before sending. It works
+  for every operator list, and for the item lists under `--namespace`.
+- `planNewList` (in `@bitgate/nostr`) is the plan behind it. `add` and `new`
+  now share one read-and-refuse step and one show-or-send step.
+- **Docs and site:** `operator-lists.md` ("Starting a list empty, so readers
+  know you have none blocked", and the flags table), the README and the site's
+  docs page.
+
 ### Fixed — a verdict cached on an event never stands in for a check
 
 - **Every reader checks, and then uses, a fresh copy of the event's seven
