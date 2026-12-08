@@ -20,7 +20,7 @@
 import { DEFAULT_ROLE_CAPABILITIES } from "@bitgate/core";
 
 import { canonicalIdentifier, decodeContribution, encodeContribution, CANONICAL_KIND } from "./canonical.js";
-import { getTags, selectReplaceable } from "./replaceable.js";
+import { eventFields, getTags, selectReplaceable } from "./replaceable.js";
 
 /**
  * @typedef {import('./replaceable.js').NostrEvent} NostrEvent
@@ -61,6 +61,14 @@ export const NAMED_LISTS = Object.freeze({
     namespace: "bitunlock.people",
     scope: "user-deny",
     answers: "Is this person blocked from selling and from being paid?",
+  }),
+  // Worlds that may be shops: a world on it may be paid a share for what is
+  // sold in it, where a platform's terms say `br:shops bitgate:<root>`. Being
+  // on it sells nothing and shows nothing by itself. Name given 2026-12-03.
+  shops: Object.freeze({
+    namespace: "bitunlock.shops",
+    scope: "address-allow",
+    answers: "May this world be a shop: be paid a share for what is sold in it?",
   }),
   // Items (NSWP-17, kind 37303): the portal operator's lists, one namespace
   // per kind of thing. Names given by the orchestrator, 2026-12-03.
@@ -161,15 +169,18 @@ export function namedListIdentifier(name) {
 }
 
 /**
- * A listing's coordinate, exactly as BitUnlock states it
- * (`src/protocol/product-coordinate.ts`) and the NSWP kit's `cleanListing`
- * reads it: `30078:<64 lowercase hex>:<name>`, the name 1 to 256 characters
- * (JavaScript string length) on one line, not starting with a colon. Spaces,
- * and colons after the first character, are allowed. A listing is known only
- * by this coordinate, never by an event id, so a block survives the seller
- * republishing it.
+ * A listing's coordinate: `<kind>:<64 lowercase hex>:<name>`, where the kind
+ * is any addressable kind, 30000 to 39999. A BitUnlock listing of its own is
+ * kind 30078; under a platform, the maker's own note is the listing (a hat
+ * `37303:<maker>:<d>`, a paid world `37300:<key>:<d>`). The name follows
+ * BitUnlock's rule (`src/protocol/product-coordinate.ts`, and the NSWP kit's
+ * `cleanListing`): 1 to 256 characters (JavaScript string length) on one line,
+ * not starting with a colon; spaces, and colons after the first character, are
+ * allowed. Every kind-30078 coordinate reads exactly as it did before the kinds
+ * were widened. A listing is known only by this coordinate, never by an event
+ * id, so a block survives the seller republishing it.
  */
-export const LISTING_COORDINATE = /^30078:([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255})$/;
+export const LISTING_COORDINATE = /^(3[0-9]{4}):([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255})$/;
 
 /**
  * Parse a listing coordinate by {@link LISTING_COORDINATE}. The name is kept
@@ -179,7 +190,7 @@ export const LISTING_COORDINATE = /^30078:([0-9a-f]{64}):([^:\r\n][^\r\n]{0,255}
  */
 export function parseListingCoordinate(value) {
   const match = typeof value === "string" ? LISTING_COORDINATE.exec(value) : null;
-  return match ? { type: "address", kind: "30078", pubkey: match[1], identifier: match[2] } : null;
+  return match ? { type: "address", kind: match[1], pubkey: match[2], identifier: match[3] } : null;
 }
 
 /**
@@ -250,7 +261,7 @@ export function encodeNamedList(name, targets) {
 /**
  * Read one named list.
  *
- * @param {unknown} event
+ * @param {unknown} handed - The event
  * @param {Object} options
  * @param {(event: NostrEvent) => boolean} options.verify - Required; anything but `true` fails
  * Entries that do not fit are skipped and counted: a person must be 64
@@ -259,10 +270,12 @@ export function encodeNamedList(name, targets) {
  * @returns {{ ok: true, name: string, contribution: Contribution, skipped: number }
  *   | { ok: false, reason: "no_verifier" | "not_a_named_list" | "invalid" | "bad_signature" }}
  */
-export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
+export function readNamedList(handed, { verify } = /** @type {any} */ ({})) {
   if (typeof verify !== "function") {
     return { ok: false, reason: "no_verifier" };
   }
+  // A fresh copy, checked and then used: see eventFields.
+  const event = eventFields(handed);
   const name = namedListOf(event);
   if (!name) {
     return { ok: false, reason: "not_a_named_list" };
@@ -286,7 +299,7 @@ export function readNamedList(event, { verify } = /** @type {any} */ ({})) {
   const parseAddress =
     definition.namespace === "bitportal.items"
       ? parseItemCoordinate
-      : definition.namespace === "bitportal"
+      : definition.namespace === "bitportal" || definition.namespace === "bitunlock.shops"
         ? parseWorldCoordinate
         : parseListingCoordinate;
   const tagName = isListingList ? "a" : "p";
@@ -335,7 +348,9 @@ export function resolveNamedLists(events, { verify } = /** @type {any} */ ({})) 
   /** @type {NostrEvent[]} */
   const candidates = [];
   let unverified = 0;
-  for (const event of Array.isArray(events) ? events : []) {
+  for (const handed of Array.isArray(events) ? events : []) {
+    // A fresh copy, checked and then used: see eventFields.
+    const event = eventFields(handed);
     if (!namedListOf(event)) {
       continue;
     }

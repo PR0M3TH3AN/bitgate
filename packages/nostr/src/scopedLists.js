@@ -19,7 +19,7 @@
 import { createAuthorityState } from "@bitgate/core";
 
 import { CANONICAL_KIND, isWireHex64 } from "./canonical.js";
-import { getTags, selectLatest } from "./replaceable.js";
+import { eventFields, getTags, selectLatest } from "./replaceable.js";
 
 /**
  * @typedef {import('./replaceable.js').NostrEvent} NostrEvent
@@ -383,10 +383,12 @@ export function decodeScopedList(event, { verify, root, now } = /** @type {any} 
     return { ok: false, reason: "no_verifier" };
   }
   const at = clock(now);
-  if (!isEventShape(event)) {
+  // A fresh copy, checked and then used: see eventFields.
+  const fresh = eventFields(event);
+  if (!isEventShape(fresh)) {
     return { ok: false, reason: "not_an_event" };
   }
-  const e = /** @type {NostrEvent} */ (event);
+  const e = /** @type {NostrEvent} */ (fresh);
   if (e.kind !== CANONICAL_KIND) {
     return { ok: false, reason: "wrong_kind" };
   }
@@ -512,10 +514,12 @@ export function resolveScopedList(events, { namespace, scope, subject, verify, r
   /** @type {Set<string>} */
   const futureDated = new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    if (!isEventShape(event)) {
+    // A fresh copy, checked and then used: see eventFields.
+    const fresh = eventFields(event);
+    if (!isEventShape(fresh)) {
       continue;
     }
-    const e = /** @type {NostrEvent} */ (event);
+    const e = /** @type {NostrEvent} */ (fresh);
     if (e.kind !== CANONICAL_KIND || !keys.includes(e.pubkey)) {
       continue;
     }

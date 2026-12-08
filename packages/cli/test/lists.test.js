@@ -8,7 +8,18 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { schnorr } from "@noble/curves/secp256k1";
 
-import { bech32Encode, chooseCurrentList, convertBits, encodeNpub } from "@bitgate/nostr";
+import {
+  OPERATOR_LISTS,
+  bech32Encode,
+  chooseCurrentList,
+  convertBits,
+  encodeNpub,
+  namedListOf,
+  readContributionLists,
+  readCurationSet,
+  readNamedList,
+  resolveTermLists,
+} from "@bitgate/nostr";
 import { createMemoryTransport } from "@bitgate/runtime";
 import { computeEventId, verifyEvent } from "@bitgate/verify";
 
@@ -305,6 +316,21 @@ describe("item lists", () => {
   });
 });
 
+describe("shops", () => {
+  it("starts bitunlock.shops with a world, and refuses an item", async () => {
+    const r = await run(["lists", "add", "shops", WORLD, "--key-file", OPERATOR_KEY, "--yes", "--new"], { events: [] });
+    expect(r.code).toBe(0);
+    expect(/** @type {any} */ (r.published[0]).tags).toEqual([
+      ["d", "bitunlock.shops:governance:address-allow:v1"],
+      ["v", "1"],
+      ["client", "bitgate"],
+      ["scope", "address-allow"],
+      ["a", WORLD],
+    ]);
+    expect((await run(["lists", "add", "shops", `37303:${MAKER}:hat`, "--operator", OPERATOR])).code).toBe(2);
+  });
+});
+
 describe("show", () => {
   it("lists what each list holds, with warnings, reading only", async () => {
     const r = await run(["lists", "show", "--operator", OPERATOR], {
@@ -328,5 +354,136 @@ describe("show", () => {
     const r = await run(["lists", "show", "worlds-blocked", "--operator", OPERATOR, "--json"], { events: [blockedWorlds([WORLD])] });
     const report = JSON.parse(r.out);
     expect(report.lists["worlds-blocked"].entries).toEqual([WORLD]);
+  });
+});
+
+describe("new: starting a list empty", () => {
+  const PEOPLE_BLOCKED_TAGS = [
+    ["d", "bitportal:governance:user-deny:v1"],
+    ["v", "1"],
+    ["client", "bitgate"],
+    ["scope", "user-deny"],
+  ];
+
+  it("shows the empty list as a dry run, and signs and sends nothing", async () => {
+    for (const who of [["--operator", encodeNpub(OPERATOR)], ["--key-file", OPERATOR_KEY]]) {
+      const r = await run(["lists", "new", "people-blocked", ...who], { events: [] });
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("NEW LIST");
+      expect(r.out).toContain("before: 0 entries");
+      expect(r.out).toContain("after:  0 entries");
+      expect(r.out).toContain("Dry run: nothing was signed or sent");
+      for (const url of RELAYS) expect(r.out).toContain(url);
+      expect(r.published).toHaveLength(0);
+    }
+  });
+
+  it("with --yes publishes exactly the empty list: d, v, client and scope, no entry", async () => {
+    const r = await run(["lists", "new", "people-blocked", "--key-file", OPERATOR_KEY, "--yes"], { events: [] });
+    expect(r.code).toBe(0);
+    expect(r.published).toHaveLength(2);
+    const sent = /** @type {any} */ (r.published[0]);
+    expect(r.published[1]).toEqual(sent);
+    expect(verifyEvent(sent)).toBe(true);
+    expect(sent).toMatchObject({ kind: 30078, pubkey: OPERATOR, created_at: NOW, content: "", tags: PEOPLE_BLOCKED_TAGS });
+    expect(Object.keys(sent).sort()).toEqual(["content", "created_at", "id", "kind", "pubkey", "sig", "tags"]);
+    expect(r.out).toContain("2 of 2 relay(s) accepted it.");
+  });
+
+  it("prints JSON with --json, the unsigned event in a dry run", async () => {
+    const r = await run(["lists", "new", "people-blocked", "--operator", OPERATOR, "--json"], { events: [] });
+    expect(r.code).toBe(0);
+    const report = JSON.parse(r.out);
+    expect(report).toMatchObject({ list: "people-blocked", op: "new", status: "dry-run", before: [], after: [] });
+    expect(report.unsigned.tags).toEqual(PEOPLE_BLOCKED_TAGS);
+  });
+
+  it("starts every operator list empty, the item lists under --namespace too, and each reads as a list that exists and names nobody", async () => {
+    for (const namespace of ["bitportal", "myportal"]) {
+      for (const word of Object.keys(OPERATOR_LISTS)) {
+        const r = await run(["lists", "new", word, "--key-file", OPERATOR_KEY, "--yes", "--namespace", namespace], { events: [] });
+        expect(r.code, `${namespace} ${word}: ${r.err}`).toBe(0);
+        const sent = /** @type {any} */ (r.published[0]);
+        const d = sent.tags.find((/** @type {string[]} */ tag) => tag[0] === "d")[1];
+        if (word.startsWith("item")) expect(d.startsWith(`${namespace}.items:`)).toBe(true);
+        if (word === "shops") expect(d).toBe("bitunlock.shops:governance:address-allow:v1");
+
+        // BitGate's list-change reader: found, readable, empty.
+        const chosen = chooseCurrentList(word, [sent], { namespace, operator: OPERATOR, verify: verifyEvent, now: NOW });
+        expect(chosen.current?.id).toBe(sent.id);
+        expect(chosen.readable).toBe(true);
+        expect(chosen.entries).toEqual([]);
+
+        // And the reader each list is read with downstream.
+        if (word === "worlds-allowed") {
+          const read = /** @type {any} */ (readCurationSet(sent, { verify: verifyEvent }));
+          expect(read.ok).toBe(true);
+          expect(read.list.coordinates).toEqual([]);
+        } else if (word.startsWith("topics") || word.startsWith("words")) {
+          const { lists } = resolveTermLists([sent], { namespace, verify: verifyEvent });
+          expect(lists).toHaveLength(1);
+          expect(lists[0].terms).toEqual([]);
+        } else {
+          const { contributions } = readContributionLists([sent], { verify: verifyEvent });
+          expect(contributions).toHaveLength(1);
+          expect(contributions[0].targets).toEqual([]);
+          if (namedListOf(sent)) {
+            const named = /** @type {any} */ (readNamedList(sent, { verify: verifyEvent }));
+            expect(named.ok).toBe(true);
+            expect(named.contribution.targets).toEqual([]);
+            expect(named.skipped).toBe(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("warns that an empty allow list allows nothing where a reader limits itself to it", async () => {
+    const r = await run(["lists", "new", "worlds-allowed", "--operator", OPERATOR], { events: [] });
+    expect(r.out).toContain("an empty one allows nothing");
+    expect((await run(["lists", "new", "people-blocked", "--operator", OPERATOR], { events: [] })).out).not.toContain("allows nothing");
+  });
+
+  it("refuses, and sends nothing, where add --new refuses", async () => {
+    const silent = await run(["lists", "new", "worlds-blocked", "--key-file", OPERATOR_KEY, "--yes"], { silent: RELAYS });
+    expect(silent.code).toBe(1);
+    expect(silent.err).toContain("no relay answered");
+
+    for (const existing of [blockedWorlds([WORLD]), blockedWorlds([])]) {
+      const exists = await run(["lists", "new", "worlds-blocked", "--key-file", OPERATOR_KEY, "--yes"], { events: [existing] });
+      expect(exists.code).toBe(1);
+      expect(exists.err).toContain("already exists");
+      expect(exists.err).toContain(existing.id);
+      expect(exists.published).toHaveLength(0);
+    }
+
+    const ahead = await run(["lists", "new", "worlds-blocked", "--key-file", OPERATOR_KEY, "--yes"], { events: [blockedWorlds([], NOW + 3600)] });
+    expect(ahead.code).toBe(1);
+    expect(ahead.err).toContain("dated more than ten minutes ahead");
+
+    const unreadable = sign(OPERATOR_SECRET, {
+      kind: 30078,
+      tags: [["d", "bitportal:governance:address-deny:v1"], ["scope", "address-allow"], ["a", WORLD]],
+    });
+    const blind = await run(["lists", "new", "worlds-blocked", "--key-file", OPERATOR_KEY, "--yes"], { events: [unreadable] });
+    expect(blind.code).toBe(1);
+    expect(blind.err).toContain("can't be read by BitGate's rules");
+
+    for (const r of [silent, ahead, blind]) expect(r.published).toHaveLength(0);
+  });
+
+  it("does not count a forged copy claiming the operator's key as a list that exists", async () => {
+    const forged = { ...blockedWorlds([WORLD]), sig: "00".repeat(64) };
+    const r = await run(["lists", "new", "worlds-blocked", "--key-file", OPERATOR_KEY, "--yes"], { events: [forged] });
+    expect(r.code).toBe(0);
+    expect(/** @type {any} */ (r.published[0]).tags.some((/** @type {string[]} */ tag) => tag[0] === "a")).toBe(false);
+  });
+
+  it("takes one list and no entry, no --new, and --yes only with --key-file", async () => {
+    expect((await run(["lists", "new", "people-blocked", OPERATOR, "--operator", OPERATOR])).code).toBe(2);
+    expect((await run(["lists", "new", "--operator", OPERATOR])).code).toBe(2);
+    expect((await run(["lists", "new", "people-blocked", "--operator", OPERATOR, "--new"])).code).toBe(2);
+    expect((await run(["lists", "new", "everything", "--operator", OPERATOR])).code).toBe(2);
+    expect((await run(["lists", "new", "people-blocked", "--operator", OPERATOR, "--yes"])).code).toBe(2);
   });
 });

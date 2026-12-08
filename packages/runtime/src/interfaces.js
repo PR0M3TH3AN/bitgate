@@ -24,6 +24,8 @@
  * @typedef {Object} ListOptions
  * @property {number} [timeout]
  * @property {number} [maxSeen] - Ceiling on the per-subscription dedupe window
+ * @property {number} [maxSeenChars] - Ceiling on that window's total length,
+ *   since it holds whole copies (see eventCopyKey); default 4,000,000
  * @property {string[]} [relays] - Query only these relays, connecting if needed.
  *   This is what makes outbox-model fetching possible: a contact's mute list
  *   lives on their write relays, not on this deployment's.

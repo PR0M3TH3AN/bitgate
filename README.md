@@ -182,7 +182,11 @@ No bundler? `npm run build:standalone` produces `packages/standalone/dist/bitgat
 ESM file. Self-host it and `import { evaluateTarget, readLabelContributions } from "./bitgate.js"`;
 everything in this section works from that single file. It carries no crypto, so
 pass the signature check you already have (`verifyEvent` from nostr-tools, or
-your own) as `verify`.
+your own) as `verify`. Every reader checks a fresh copy of the event's seven
+fields, so a verdict nostr-tools cached on your object never carries over to a
+changed copy of it. The same copy from several relays is checked once per
+call; `verifyEvent` from `@bitgate/verify` also remembers good signatures
+across calls, so a re-read costs no schnorr checks.
 
 The soft dimension, `ranking`, feeds an ordering rather than a gate:
 `decision.ranking` is `{ effect: "normal" | "downrank", weight }`, which an app
@@ -288,12 +292,18 @@ The operator keeps the portal's lists from his own machine:
 node packages/cli/src/bin.js lists show --operator <npub>
 node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file>         # a dry run
 node packages/cli/src/bin.js lists add worlds-blocked 37300:<publisher>:<name> --key-file <key file> --yes   # sign and send
+node packages/cli/src/bin.js lists new people-blocked --key-file <key file> --yes                             # start it empty
 ```
+
+`lists new` publishes a list with no entries. An unpublished list reads as
+"not found", which a reader can't tell from "not read yet"; an empty one reads
+as "nobody blocked". See [Starting a list empty](docs/operator-lists.md#starting-a-list-empty-so-readers-know-you-have-none-blocked).
 
 It covers `worlds-allowed`, `worlds-blocked`, `people-allowed`,
 `people-blocked`, `topics-allowed`, `topics-blocked`, `words-blocked`,
-`items-allowed`, `items-blocked`, `item-makers-allowed` and
-`item-makers-blocked`. It reads before it writes, refuses rather than
+`items-allowed`, `items-blocked`, `item-makers-allowed`,
+`item-makers-blocked` and `shops` (worlds that may be paid a share for what is
+sold in them). It reads before it writes, refuses rather than
 overwrite a list it can't read, and never prints the key. See
 [docs/operator-lists.md](docs/operator-lists.md), which includes trying it on a
 test world.

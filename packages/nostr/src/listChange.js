@@ -11,7 +11,7 @@
 import { decodeContribution, CANONICAL_KIND } from "./canonical.js";
 import { CURATION_SET_KIND, parseCurationSet } from "./curationSets.js";
 import { decodeNaddr, normalizePubkeyInput } from "./nip19.js";
-import { selectLatest } from "./replaceable.js";
+import { eventFields, selectLatest } from "./replaceable.js";
 import { decodeTermList, normalizeTerm } from "./termLists.js";
 
 /**
@@ -38,7 +38,10 @@ export const LIST_MAX_FUTURE_SECONDS = 600;
  * kind of thing, as BitUnlock's listings do. An address list takes entries of
  * one kind only: worlds 37300, items 37303.
  *
- * @typedef {{ kind: number, scope: string|null, tag: string, what: string, suffix: string, addressKind?: number, noun?: string }} OperatorList
+ * `shops` lives in a fixed namespace, `bitunlock.shops`, the one BitUnlock
+ * reads, whatever --namespace says.
+ *
+ * @typedef {{ kind: number, scope: string|null, tag: string, what: string, suffix: string, fixedNamespace?: string, addressKind?: number, noun?: string }} OperatorList
  * @type {Readonly<Record<string, Readonly<OperatorList>>>}
  */
 export const OPERATOR_LISTS = Object.freeze({
@@ -53,6 +56,16 @@ export const OPERATOR_LISTS = Object.freeze({
   "items-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "address-deny", tag: "a", what: "items blocked", suffix: ".items", addressKind: ITEM_KIND, noun: "item" }),
   "item-makers-allowed": Object.freeze({ kind: CANONICAL_KIND, scope: "user-allow", tag: "p", what: "item makers allowed (read only where items are curated)", suffix: ".items" }),
   "item-makers-blocked": Object.freeze({ kind: CANONICAL_KIND, scope: "user-deny", tag: "p", what: "item makers blocked", suffix: ".items" }),
+  shops: Object.freeze({
+    kind: CANONICAL_KIND,
+    scope: "address-allow",
+    tag: "a",
+    what: "worlds that may be shops (paid a share for what is sold in them); it sells and shows nothing by itself",
+    suffix: "",
+    fixedNamespace: "bitunlock.shops",
+    addressKind: WORLD_KIND,
+    noun: "world",
+  }),
 });
 
 /**
@@ -81,7 +94,7 @@ export function operatorListAddress(word, { namespace, operator }) {
   if (typeof operator !== "string" || !/^[0-9a-f]{64}$/.test(operator)) {
     throw new TypeError("The operator must be a 64-character lowercase hex pubkey");
   }
-  const d = list.scope ? `${namespace}${list.suffix}:governance:${list.scope}:v1` : namespace;
+  const d = list.scope ? `${list.fixedNamespace ?? namespace + list.suffix}:governance:${list.scope}:v1` : namespace;
   return { kind: list.kind, d, filter: { kinds: [list.kind], authors: [operator], "#d": [d] } };
 }
 
@@ -254,7 +267,8 @@ export function chooseCurrentList(word, events, { namespace, operator, verify, n
   let unverified = 0;
   const seen = new Set();
   for (const event of Array.isArray(events) ? events : []) {
-    const e = /** @type {any} */ (event);
+    // A fresh copy, checked and then used: see eventFields.
+    const e = /** @type {any} */ (eventFields(event));
     if (!e || typeof e !== "object" || e.kind !== kind || e.pubkey !== operator || !Array.isArray(e.tags)) {
       continue;
     }
@@ -328,14 +342,7 @@ export function planListChange(current, { word, op, entry, namespace, operator, 
   }
 
   /** @type {string[][]} */
-  let tags;
-  if (current) {
-    tags = current.tags.map((tag) => [...tag]);
-  } else if (list.kind === CURATION_SET_KIND) {
-    tags = [["d", d], ["title", namespace], ["alt", `A list of spatial worlds: ${namespace}`]];
-  } else {
-    tags = [["d", d], ["v", "1"], ["client", "bitgate"], ["scope", /** @type {string} */ (list.scope)]];
-  }
+  let tags = current ? current.tags.map((tag) => [...tag]) : startingTags(word, { namespace, d });
   if (op === "add") {
     tags.push([list.tag, entry]);
   } else {
@@ -361,16 +368,67 @@ export function planListChange(current, { word, op, entry, namespace, operator, 
 }
 
 /**
+ * The tags a list starts with, before any entry: `d`, and for a governance
+ * list its `v`, `client` and `scope`; for the curation set a title and alt.
+ * @param {string} word
+ * @param {{ namespace: string, d: string }} where
+ * @returns {string[][]}
+ */
+function startingTags(word, { namespace, d }) {
+  const list = listOf(word);
+  if (list.kind === CURATION_SET_KIND) {
+    return [["d", d], ["title", namespace], ["alt", `A list of spatial worlds: ${namespace}`]];
+  }
+  return [["d", d], ["v", "1"], ["client", "bitgate"], ["scope", /** @type {string} */ (list.scope)]];
+}
+
+/**
+ * Plan a list started with no entries.
+ *
+ * A list never published can't be told from one not yet read: both are "not
+ * found". An empty list that exists says "read, and nothing on it". So an
+ * operator with nobody blocked publishes the deny lists empty, and readers
+ * that hold back until the lists are read can go on.
+ *
+ * The event is exactly what `planListChange` would start a list with, minus
+ * the entry: the same tags, empty content, `created_at` = `now`. The caller
+ * decides whether starting one is allowed (only where no copy exists).
+ *
+ * @param {{ word: string, namespace: string, operator: string, now: number }} start
+ * @returns {{ status: "changed", template: ListTemplate, before: string[], after: string[], added: string[], removed: string[], created: true }}
+ */
+export function planNewList({ word, namespace, operator, now }) {
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  if (!Number.isInteger(now)) {
+    throw new TypeError("now must be an integer number of unix seconds");
+  }
+  return {
+    status: "changed",
+    template: { kind, content: "", tags: startingTags(word, { namespace, d }), created_at: now },
+    before: [],
+    after: [],
+    added: [],
+    removed: [],
+    created: true,
+  };
+}
+
+/**
  * The self-check before sending: does the signed event read back, by
  * BitGate's own rules, as exactly the planned list?
  *
  * @param {string} word
- * @param {NostrEvent} signed
+ * @param {NostrEvent} handed - The signed event
  * @param {{ after: string[] }} plan
  * @param {{ namespace: string, operator: string, verify: (event: NostrEvent) => boolean }} options
  * @returns {{ ok: true } | { ok: false, reason: string }}
  */
-export function checkPlannedList(word, signed, plan, { namespace, operator, verify }) {
+export function checkPlannedList(word, handed, plan, { namespace, operator, verify }) {
+  // A fresh copy, checked and then used: see eventFields.
+  const signed = eventFields(handed);
+  if (!signed) {
+    return { ok: false, reason: "the signed event does not pass its signature check" };
+  }
   let verified = false;
   try {
     verified = verify(signed) === true;

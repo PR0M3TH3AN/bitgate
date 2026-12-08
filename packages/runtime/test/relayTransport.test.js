@@ -204,6 +204,26 @@ describe("list", () => {
     expect(await pending).toHaveLength(1);
   });
 
+  it("keeps a copy that kept the id but changed a field, beside the genuine one", async () => {
+    // A tampered copy that arrives first must not push the genuine one out
+    // before either is checked: both reach the caller, and the check decides.
+    const transport = makeTransport(["wss://bad.example", "wss://good.example"]);
+    sockets.forEach((socket) => socket.open());
+
+    const pending = transport.list([{ kinds: [1] }]);
+    const id = sockets[0].sentOf("REQ")[0][1];
+    const genuine = event("aa".repeat(32));
+    const tampered = { ...genuine, tags: [["p", "b2".repeat(32)]] };
+
+    sockets[0].deliver(["EVENT", id, tampered]);
+    sockets[1].deliver(["EVENT", id, genuine]);
+    sockets[1].deliver(["EVENT", id, structuredClone(genuine)]);
+    sockets[0].deliver(["EOSE", id]);
+    sockets[1].deliver(["EOSE", id]);
+
+    expect(await pending).toEqual([tampered, genuine]);
+  });
+
   it("returns what it has when a relay never answers", async () => {
     vi.useFakeTimers();
     const transport = makeTransport(["wss://one.example", "wss://slow.example"], {
@@ -274,6 +294,41 @@ describe("subscribe", () => {
     sockets[0].deliver(["EVENT", id, duplicate]);
     sockets[1].deliver(["EVENT", id, duplicate]);
     expect(onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("delivers a copy that kept the id but changed a field, and the genuine one", () => {
+    const transport = makeTransport(["wss://bad.example", "wss://good.example"]);
+    sockets.forEach((socket) => socket.open());
+
+    const onEvent = vi.fn();
+    transport.subscribe([{ kinds: [1] }], { onEvent });
+    const id = sockets[0].sentOf("REQ")[0][1];
+    const genuine = event("aa".repeat(32));
+    const tampered = { ...genuine, content: "changed" };
+
+    sockets[0].deliver(["EVENT", id, tampered]);
+    sockets[1].deliver(["EVENT", id, genuine]);
+    sockets[0].deliver(["EVENT", id, structuredClone(genuine)]);
+    expect(onEvent.mock.calls.map(([delivered]) => delivered)).toEqual([tampered, genuine]);
+  });
+
+  it("bounds the window by length; a dropped entry only lets a repeat through", () => {
+    const transport = makeTransport();
+    sockets[0].open();
+
+    const onEvent = vi.fn();
+    const first = event("aa".repeat(32));
+    const second = event("bb".repeat(32));
+    // Room for one copy only.
+    transport.subscribe([{ kinds: [1] }], { onEvent }, { maxSeenChars: JSON.stringify(first).length });
+    const id = sockets[0].sentOf("REQ")[0][1];
+
+    sockets[0].deliver(["EVENT", id, first]);
+    sockets[0].deliver(["EVENT", id, first]);
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    sockets[0].deliver(["EVENT", id, second]);
+    sockets[0].deliver(["EVENT", id, first]);
+    expect(onEvent).toHaveBeenCalledTimes(3);
   });
 
   it("reports EOSE", () => {

@@ -24,7 +24,8 @@ lexicographically smallest event id.
 ## Telling a list from other kind-30078 events
 
 Kind 30078 is shared. A BitUnlock listing is `30078:<seller>:<name>`, for
-example. The rules for telling them apart:
+example. (A listing may also be another addressable kind under a platform; see
+"Named lists".) The rules for telling them apart:
 
 1. **Ask for exactly the list you want.** Filter relays by `kinds: [30078]`,
    `authors: [<signer>]` and `#d: [<the exact d below>]`. Never fetch "an
@@ -341,6 +342,7 @@ This section is the vocabulary. Readers in other projects are held to
 | `listings-allowed` | `bitunlock.listings:governance:address-allow:v1` | this listing is on the curated list (read only while listings are curated) |
 | `listings-blocked` | `bitunlock.listings:governance:address-deny:v1` | this listing may not be sold |
 | `people-blocked` | `bitunlock.people:governance:user-deny:v1` | this person may neither sell nor be paid |
+| `shops` | `bitunlock.shops:governance:address-allow:v1` | this world (37300) may be a shop: it may be paid a share for what is sold in it, where a platform's terms say `br:shops bitgate:<root>`. Being on it sells nothing and shows nothing by itself |
 
 Entries are `p` tags (people) or `a` tags (listings), in the
 application-wide format above, with two rules shared with BitUnlock so that the
@@ -348,18 +350,23 @@ two always agree:
 
 - **A person is 64 lowercase hex characters,** as BitUnlock stores keys.
 - **A listing is its coordinate and nothing else:** never an event id, so a
-  block survives the seller republishing the listing as a new event. The
-  coordinate follows BitUnlock's one rule (`src/protocol/product-coordinate.ts`;
-  the kit's `cleanListing` is the same):
+  block survives the seller republishing the listing as a new event.
+  - **Any addressable kind, 30000 to 39999.** A BitUnlock listing of its own is
+    kind 30078. Under a platform, the maker's own note is the listing: a hat
+    `37303:<maker>:<d>`, a paid world `37300:<key>:<d>`, later a skill.
+  - **The name follows BitUnlock's rule** (`src/protocol/product-coordinate.ts`;
+    the kit's `cleanListing` is the same):
 
-  ```
-  ^30078:[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$
-  ```
+    ```
+    ^(3[0-9]{4}):[0-9a-f]{64}:[^:\r\n][^\r\n]{0,255}$
+    ```
 
-  The name is 1 to 256 characters (JavaScript string length) on one line, and
-  does not start with a colon. Spaces, and colons after the first character,
-  are allowed. Names are compared exactly, with no trimming
-  (`parseListingCoordinate`, `LISTING_COORDINATE`).
+    The name is 1 to 256 characters (JavaScript string length) on one line, and
+    does not start with a colon. Spaces, and colons after the first character,
+    are allowed. Names are compared exactly, with no trimming
+    (`parseListingCoordinate`, `LISTING_COORDINATE`).
+  - **Every kind-30078 coordinate reads exactly as it did** before the kinds were
+    widened (2026-12-03). A kind outside 30000 to 39999 is skipped.
 - **An entry that doesn't fit is skipped and counted** (`skipped`). The rest of
   the list stands.
 
@@ -582,6 +589,22 @@ replacement, so no unsigned event can replace a list.
 counts as a failed check, including a promise. The standalone `bitgate.js`
 carries no crypto, so it takes the application's own check.
 
+**Each reader checks, and then uses, a fresh copy of the event's seven
+fields** (`id`, `pubkey`, `created_at`, `kind`, `tags`, `content`, `sig`;
+exported as `eventFields`), never the object it was handed. Some checks
+remember their verdict on the object: nostr-tools' `verifyEvent` keeps it
+under a symbol, and a spread copy (`{ ...event, tags }`) carries it, so a
+copy changed after one genuine check would otherwise be believed unchecked.
+With the fresh copy, any NIP-01 check is safe to pass, nostr-tools' included.
+The runtime does the same in `ingestEvent`, `ingestVerified` and its loaders.
+
+**A copy repeated across relays is checked once.** Within one call,
+`verifyEvents` and `keepVerified` reuse the verdict for a copy equal in all
+seven fields (`eventCopyKey`), whatever check is passed; a copy that differs in
+any field, the id kept or not, is checked on its own. `verifyEvent` from
+`@bitgate/verify` also remembers signatures it found good across calls, with
+the id recomputed every time, so a re-read costs no schnorr checks.
+
 The structure-only codecs (`decodeLabels`, `labelsToContributions`,
 `decodeContribution`, `resolveAuthorityRoster`, `parseCurationSet`) are
 unchanged, for callers that verify upstream, as the runtime does.
@@ -596,6 +619,8 @@ used:
 - The named lists' four namespaces (`bitunlock.sellers`, `bitunlock.payees`,
   `bitunlock.listings`, `bitunlock.people`) and the `list-curator` role were
   given by the orchestrator on 2026-11-21.
+- The named list `shops` was given by the orchestrator on 2026-12-03, in
+  `bitunlock.shops`, beside `sellers` in the namespaces BitUnlock reads.
 - The item lists `items-allowed`, `items-blocked`, `item-makers-allowed` and
   `item-makers-blocked`, the namespace `bitportal.items` and their `d`
   strings were given by the orchestrator on 2026-12-03.

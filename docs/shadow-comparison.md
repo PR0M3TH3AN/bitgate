@@ -112,14 +112,18 @@ copy.
 - **The root.** BitGate's root is never gated, which matches
   `SUPER_ADMIN_PUBKEY` always being allowed. The authority is built from the
   root's role document with `NAMED_LIST_ROLES`.
-- **Listings** are matched by coordinate only, with BitUnlock's own rule
-  (`parseListingCoordinate`), never by event id.
+- **Listings** are matched by coordinate only, with BitUnlock's own name rule
+  (`parseListingCoordinate`), never by event id. A listing may be any
+  addressable kind (30000 to 39999), so a platform listing (a hat, a paid
+  world) is named by its own note.
 - **How the lists reach the Worker:**
   - The daily cron (or a more frequent scheduled refresh) reads the
     curator's named lists and the root's role document from
     `SERVICE_RELAYS` with the existing `SimplePool`.
   - Each event is checked with the existing `verifyEvent` from
-    nostr-tools, passed to BitGate's readers as `verify`.
+    nostr-tools, passed to BitGate's readers as `verify`. The readers check
+    a fresh copy of each event's seven fields, so the verdict nostr-tools
+    caches on an object never stands in for a check.
   - The verified events are stored as they are in a D1 table of BitUnlock's
     choosing.
   - A request reads only D1. Freshness limit: 48 hours since the last good

@@ -19,7 +19,7 @@
 
 import { decodeContribution, isCanonicalGovernanceEvent } from "./canonical.js";
 import { decodeLabels, labelsToContributions } from "./labels.js";
-import { selectReplaceable } from "./replaceable.js";
+import { eventFields, selectReplaceable } from "./replaceable.js";
 import { resolveAuthorityRoster } from "./roster.js";
 
 /**
@@ -58,15 +58,26 @@ export function keepVerified(events, verify) {
   /** @type {NostrEvent[]} */
   const kept = [];
   let unverified = 0;
+  // Verdicts in this call, by copy: the same copy from four relays is checked
+  // once. A copy that differs in any field has its own key. See eventCopyKey.
+  /** @type {Map<string, boolean>} */
+  const verdicts = new Map();
   for (const event of Array.isArray(events) ? events : []) {
-    let ok = false;
-    try {
-      ok = verify(/** @type {NostrEvent} */ (event)) === true;
-    } catch {
-      ok = false;
+    // Checked and kept as a fresh copy: a verdict a verifier cached on the
+    // caller's object (nostr-tools does) never carries over. See eventFields.
+    const fresh = eventFields(event);
+    const key = fresh === null ? null : JSON.stringify(fresh);
+    let ok = key === null ? false : verdicts.get(key);
+    if (ok === undefined) {
+      try {
+        ok = verify(/** @type {NostrEvent} */ (fresh)) === true;
+      } catch {
+        ok = false;
+      }
+      verdicts.set(/** @type {string} */ (key), ok);
     }
-    if (ok) {
-      kept.push(/** @type {NostrEvent} */ (event));
+    if (ok && fresh) {
+      kept.push(fresh);
     } else {
       unverified += 1;
     }

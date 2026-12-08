@@ -1,11 +1,12 @@
-// bitgate lists show | add | remove
+// bitgate lists show | add | remove | new
 //
 // The operator keeps the portal's signed allow and block lists from his own
 // machine. `show` is read-only and needs no key. `add` and `remove` change
 // one entry: they read the newest copy from the relays, check it by
 // BitGate's own rules, refuse rather than overwrite a copy they can't read,
-// apply the one change, and show it. Nothing is signed or sent without
-// --yes, and the key is read only from --key-file, in this process.
+// apply the one change, and show it. `new` starts a list with no entries,
+// only where no copy of it exists. Nothing is signed or sent without --yes,
+// and the key is read only from --key-file, in this process.
 //
 // Exit codes: 0 done (or a dry run, or nothing to do); 1 refused or failed;
 // 2 a usage error.
@@ -19,6 +20,7 @@ import {
   normalizePubkeyInput,
   operatorListAddress,
   planListChange,
+  planNewList,
 } from "@bitgate/nostr";
 import { verifyEvent } from "@bitgate/verify";
 
@@ -39,13 +41,17 @@ const USAGE = `Usage:
   bitgate lists show   [<list>] --operator <npub|hex> [--namespace bitportal] [--relays <urls>] [--json]
   bitgate lists add    <list> <entry> (--operator <npub|hex> | --key-file <path>) [--yes] [--new] [--namespace …] [--relays …] [--json]
   bitgate lists remove <list> <entry> (--operator <npub|hex> | --key-file <path>) [--yes] [--namespace …] [--relays …] [--json]
+  bitgate lists new    <list> (--operator <npub|hex> | --key-file <path>) [--yes] [--namespace …] [--relays …] [--json]
 
 Lists: ${Object.keys(OPERATOR_LISTS).join(", ")}
 Entries: a world as 37300:<hex>:<name> or an naddr; an item as 37303:<maker hex>:<name> or an naddr;
 a person (or an item's maker) as an npub or hex; a hashtag without #; a word or phrase.
 The item lists live under <namespace>.items (bitportal.items). people-blocked also blocks that person's items.
+shops (worlds that may be paid a share for what is sold in them) is always bitunlock.shops, the list BitUnlock reads.
 
-Without --yes, add and remove only show what would change: nothing is signed or sent.
+new starts a list with no entries, where none exists: a list never published reads as "not found",
+which a reader can't tell from "not read yet"; an empty one reads as "nothing on it".
+Without --yes, add, remove and new only show what would change: nothing is signed or sent.
 --key-file is read only by this process and never printed; it must not be readable by other users (chmod 600).`;
 
 const BOOLEAN_FLAGS = new Set(["yes", "new", "json", "help"]);
@@ -133,7 +139,11 @@ export async function main(argv, io) {
       if (rest.length !== 2) throw new UsageError(`${action} takes a list and one entry`);
       return await change(context, action, rest[0], rest[1]);
     }
-    throw new UsageError(`Unknown action ${JSON.stringify(action ?? "")}: show, add or remove`);
+    if (action === "new") {
+      if (rest.length !== 1) throw new UsageError("new takes one list, and no entry: it starts the list empty");
+      return await start(context, rest[0]);
+    }
+    throw new UsageError(`Unknown action ${JSON.stringify(action ?? "")}: show, add, remove or new`);
   } catch (error) {
     if (error instanceof UsageError) {
       io.err(`${error.message}\n\n${USAGE}`);
@@ -269,31 +279,14 @@ async function change(context, op, word, input) {
     throw new UsageError(/** @type {Error} */ (error).message);
   }
   const { operator, key } = whoOperates(context, { needKey: Boolean(flags.yes) });
-  const { kind, d, filter } = operatorListAddress(word, { namespace, operator });
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
   const now = context.now();
-
-  const fetched = await fetchFromRelays(relays, filter, { connect: context.connect, timeoutMs: context.timeoutMs });
-  if (fetched.answered.length === 0) {
-    throw new Refusal(`no relay answered (${relays.join(", ")}), so the current list is unknown. Nothing was changed.`);
-  }
-  const chosen = chooseCurrentList(word, fetched.events, { namespace, operator, verify: verifyEvent, now });
-  if (chosen.futureDated.length) {
-    throw new Refusal(
-      `a copy of ${word} is dated more than ten minutes ahead (${chosen.futureDated.join(", ")}). ` +
-        "Readers set it aside until its time comes, and a new copy would be replaced by it then. Nothing was changed.",
-    );
-  }
-  if (chosen.current && !chosen.readable) {
-    throw new Refusal(
-      `the newest copy of ${word} (${chosen.current.id}) can't be read by BitGate's rules, so its entries are unknown. ` +
-        "Refusing to write over it blind. Nothing was changed.",
-    );
-  }
+  const { fetched, chosen } = await readCurrent(context, word, operator, now);
   if (!chosen.current && !flags.new) {
     throw new Refusal(
       `no copy of ${word} was found on the ${fetched.answered.length} relay(s) that answered` +
         (fetched.silent.length ? ` (silent: ${fetched.silent.join(", ")})` : "") +
-        ". If it really doesn't exist yet, run again with --new to start it. Nothing was changed.",
+        `. If it really doesn't exist yet, run again with --new to start it (or \`lists new ${word}\` to start it empty). Nothing was changed.`,
     );
   }
   if (chosen.current && flags.new) {
@@ -320,7 +313,89 @@ async function change(context, op, word, input) {
     ...plan.removed.map((value) => `  - ${shown(word, value)}`),
     `  after:  ${plan.after.length} entr${plan.after.length === 1 ? "y" : "ies"}`,
   ];
+  return await showOrSend(context, { word, plan, lines, summary, operator, key });
+}
 
+/**
+ * `new`: start a list with no entries, only where no copy of it exists.
+ * @param {Context} context
+ * @param {string} word
+ * @returns {Promise<number>}
+ */
+async function start(context, word) {
+  const { flags, namespace, relays } = context;
+  if (!Object.hasOwn(OPERATOR_LISTS, word)) {
+    throw new UsageError(`Not a list: ${word}. Lists: ${Object.keys(OPERATOR_LISTS).join(", ")}`);
+  }
+  if (flags.new) {
+    throw new UsageError("new already starts a list; it takes no --new");
+  }
+  const { operator, key } = whoOperates(context, { needKey: Boolean(flags.yes) });
+  const { kind, d } = operatorListAddress(word, { namespace, operator });
+  const now = context.now();
+  const { fetched, chosen } = await readCurrent(context, word, operator, now);
+  if (chosen.current) {
+    throw new Refusal(
+      `${word} already exists (event ${chosen.current.id}, ${chosen.entries.length} entr${chosen.entries.length === 1 ? "y" : "ies"}, ` +
+        `written ${when(chosen.current.created_at)}). Starting it again would replace it. Nothing was changed.`,
+    );
+  }
+  const plan = planNewList({ word, namespace, operator, now });
+  /** @type {Record<string, unknown>} */
+  const summary = { list: word, kind, d, operator, op: "new", relays, answered: fetched.answered, silent: fetched.silent };
+  const isAllowList = word.endsWith("-allowed");
+  const lines = [
+    `${word} — ${OPERATOR_LISTS[word].what} (kind ${kind}, d ${d}), NEW LIST`,
+    "  before: 0 entries (no copy found)",
+    "  after:  0 entries",
+    ...(isAllowList
+      ? ["  note: this is an allow list. Where a reader limits itself to it, an empty one allows nothing."]
+      : []),
+  ];
+  return await showOrSend(context, { word, plan, lines, summary, operator, key });
+}
+
+/**
+ * Read the newest copy of a list, refusing where it can't be known: no relay
+ * answered, a copy dated more than ten minutes ahead, or a newest copy that
+ * can't be read. Shared by add, remove and new, so they refuse alike.
+ * @param {Context} context
+ * @param {string} word
+ * @param {string} operator
+ * @param {number} now
+ */
+async function readCurrent(context, word, operator, now) {
+  const { namespace, relays } = context;
+  const { filter } = operatorListAddress(word, { namespace, operator });
+  const fetched = await fetchFromRelays(relays, filter, { connect: context.connect, timeoutMs: context.timeoutMs });
+  if (fetched.answered.length === 0) {
+    throw new Refusal(`no relay answered (${relays.join(", ")}), so the current list is unknown. Nothing was changed.`);
+  }
+  const chosen = chooseCurrentList(word, fetched.events, { namespace, operator, verify: verifyEvent, now });
+  if (chosen.futureDated.length) {
+    throw new Refusal(
+      `a copy of ${word} is dated more than ten minutes ahead (${chosen.futureDated.join(", ")}). ` +
+        "Readers set it aside until its time comes, and a new copy would be replaced by it then. Nothing was changed.",
+    );
+  }
+  if (chosen.current && !chosen.readable) {
+    throw new Refusal(
+      `the newest copy of ${word} (${chosen.current.id}) can't be read by BitGate's rules, so its entries are unknown. ` +
+        "Refusing to write over it blind. Nothing was changed.",
+    );
+  }
+  return { fetched, chosen };
+}
+
+/**
+ * Without --yes, show the change; with it, sign, self-check and send.
+ * @param {Context} context
+ * @param {{ word: string, plan: { template: { kind: number, content: string, tags: string[][], created_at: number }, before: string[], after: string[] },
+ *   lines: string[], summary: Record<string, unknown>, operator: string, key: ReturnType<typeof openKeyFile>|null }} change
+ * @returns {Promise<number>}
+ */
+async function showOrSend(context, { word, plan, lines, summary, operator, key }) {
+  const { io, flags, namespace, relays } = context;
   if (!flags.yes) {
     if (flags.json) {
       io.out(JSON.stringify({ ...summary, status: "dry-run", before: plan.before, after: plan.after, unsigned: plan.template }, null, 2));

@@ -51,6 +51,18 @@ reading of "I could not check this".
 events are constructed in-process and there is no relay to lie. Never set it in
 production; `describe().signatureVerification` reports the posture.
 
+**Each signature is checked once.** `verifyEvent` (and so `createVerifier`)
+remembers up to 4,096 signatures it found good, as id + pubkey + sig, oldest
+unused dropped first. The id is recomputed from the content on every call
+before that memory is consulted, and a schnorr verdict depends on nothing but
+the id, the key and the signature, so a remembered answer is the answer a
+full check would give; a copy with any field changed has another id and is
+checked in full. Bad answers are not kept. Within one batch, `verifyEvents`
+and `keepVerified` also check a copy repeated across relays once, whatever
+verifier is passed. A re-read of 300 lists from four relays went from 300
+schnorr checks (about 1.5 s here) to none (tens of milliseconds); see
+`scripts/verify-cost.mjs`.
+
 Trust signals — reports and mutes — are **not** gated this way, because they are
 bounded by the viewer's own follow graph rather than by authority. A forged
 report only counts if it appears to come from someone the viewer already
@@ -63,6 +75,7 @@ reason verification still matters for them.
 | --- | --- |
 | Publishing a roles document to become root | Authorship check against configured root |
 | A relay forging an event from the root's key | Signature verification; fails closed without it |
+| A relay answering first with a tampered copy that kept the genuine id, so the genuine copy is set aside as a repeat | The relay transport sets a copy aside only when all seven fields match one already seen (`eventCopyKey`); both copies are checked, and the genuine one stands |
 | Report category crafted to dodge thresholds (`constructor`, `__proto__`) | Own-property lookups and null-prototype tables throughout |
 | Denied account manufacturing reports | Denied and blocked accounts are excluded before aggregation |
 | One account reporting repeatedly | Deduplicated per (reporter, category) |

@@ -110,6 +110,61 @@ export function selectLatest(events) {
   return winner;
 }
 
+const EVENT_FIELDS = ["id", "pubkey", "created_at", "kind", "tags", "content", "sig"];
+
+/**
+ * A fresh plain copy of an event's seven NIP-01 fields, for a signature check.
+ *
+ * Some verifiers remember their verdict on the object they were handed:
+ * nostr-tools' `verifyEvent` stores it under a symbol, and `finalizeEvent`
+ * sets it to `true`. A spread copy (`{ ...event, tags }`) carries that symbol,
+ * so a copy with a changed field would be believed without its signature
+ * being checked again. Every BitGate reader therefore checks this copy, and
+ * reads only it afterwards, so the object checked is the object used.
+ *
+ * Nothing but `id`, `pubkey`, `created_at`, `kind`, `tags`, `content` and
+ * `sig` is read; the tag arrays are copied too. A missing field stays
+ * missing, so a shape check still refuses it.
+ *
+ * @param {unknown} event
+ * @returns {NostrEvent | null} `null` for anything but an object
+ */
+export function eventFields(event) {
+  if (!event || typeof event !== "object") {
+    return null;
+  }
+  const source = /** @type {Record<string, unknown>} */ (event);
+  /** @type {Record<string, unknown>} */
+  const copy = {};
+  for (const field of EVENT_FIELDS) {
+    const value = source[field];
+    if (value === undefined) {
+      continue;
+    }
+    copy[field] =
+      field === "tags" && Array.isArray(value)
+        ? value.map((tag) => (Array.isArray(tag) ? [...tag] : tag))
+        : value;
+  }
+  return /** @type {NostrEvent} */ (/** @type {unknown} */ (copy));
+}
+
+/**
+ * A key that two copies share only when all seven fields are the same.
+ *
+ * Copies of one event arrive from several relays. Setting repeats aside by id
+ * alone would let a tampered copy that kept the genuine id, arriving first,
+ * push the genuine one out before either was checked. With this key a copy
+ * that differs in any field is kept, and checked on its own.
+ *
+ * @param {unknown} event
+ * @returns {string | null} `null` for anything but an object
+ */
+export function eventCopyKey(event) {
+  const fresh = eventFields(event);
+  return fresh ? JSON.stringify(fresh) : null;
+}
+
 /**
  * @typedef {(event: NostrEvent) => boolean | Promise<boolean>} SignatureVerifier
  */
@@ -120,6 +175,9 @@ export function selectLatest(events) {
  * Verification is injected rather than implemented here: signature checking
  * needs a crypto library, and forcing one into this package would make it
  * unusable in environments that already have their own.
+ *
+ * Each event is checked, and returned, as a fresh copy of its seven fields
+ * (`eventFields`), never as the object handed in.
  *
  * @param {NostrEvent[]} events
  * @param {SignatureVerifier} [verify]
@@ -132,13 +190,27 @@ export async function verifyEvents(events, verify) {
 
   /** @type {NostrEvent[]} */
   const verified = [];
+  /** Verdicts in this call, by copy: the same copy from four relays is checked once. */
+  /** @type {Map<string, boolean>} */
+  const verdicts = new Map();
   for (const event of events ?? []) {
-    try {
-      if (await verify(event)) {
-        verified.push(event);
+    const fresh = eventFields(event);
+    if (!fresh) {
+      continue;
+    }
+    const key = JSON.stringify(fresh);
+    let ok = verdicts.get(key);
+    if (ok === undefined) {
+      try {
+        ok = (await verify(fresh)) === true;
+      } catch {
+        // A verifier that throws is treated as a rejection, never as a pass.
+        ok = false;
       }
-    } catch {
-      // A verifier that throws is treated as a rejection, never as a pass.
+      verdicts.set(key, ok);
+    }
+    if (ok) {
+      verified.push(fresh);
     }
   }
   return verified;

@@ -7,6 +7,90 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Fixed — a relay answering first can no longer hide a list; each signature is checked once
+
+- **The relay transport sets a copy aside as a repeat only when all seven
+  fields match one already seen** (`eventCopyKey`, new in `@bitgate/nostr`),
+  in `list` and `subscribe`. It used to set repeats aside by id, before any
+  check: a relay that answered first with a tampered copy under the genuine id
+  had the genuine copy from every honest relay thrown away, the check refused
+  the tampered one, and nothing was left. The operator's blocked person was no
+  longer blocked. The live window is now bounded by total length too
+  (`maxSeenChars`, default 4,000,000); dropping an entry only lets a repeat
+  through, to be checked again.
+- **`verifyEvent` (`@bitgate/verify`) remembers good signatures**, up to
+  `VERIFIED_SIGNATURE_LIMIT` (4,096), as id + pubkey + sig, the oldest unused
+  dropped first. The id is recomputed from the content on every call before
+  the memory is consulted, so a changed copy is still checked in full; bad
+  answers are not kept. `forgetVerifiedSignatures()` clears it.
+- **`verifyEvents` and `keepVerified` check a copy repeated across relays
+  once per call**, whatever verifier is passed (nostr-tools' included).
+- **Measured** (`scripts/verify-cost.mjs`, 300 lists from four stand-in relays,
+  seven runs, a loaded 8-core machine): over BitGate's relay transport a re-read
+  went from 300 schnorr checks (median 1.6 s) to none (14–80 ms); with every
+  relay's copy handed through, a first read went from 1,200 checks (5.8 s) to
+  300 (1.5 s), and a re-read from 1,200 (7.8 s) to none (14 ms).
+- **Tests:** `tests/security/same-id-copies.test.js` (the hostile relay case
+  fails without the transport change), plus unit tests in `@bitgate/verify`,
+  `@bitgate/nostr` and the relay transport. Checking the memory before
+  recomputing the id fails 11 tests.
+- **Docs and site:** `security.md`, `governance-lists.md`, `nips.md`, the
+  README and the site's docs page.
+
+### Added — `bitgate lists new`: start a list with no entries
+
+- **`bitgate lists new <list>`** publishes a list holding only its `d`, `v`,
+  `client` and `scope` tags (the curation set: `d`, title, alt). A list never
+  published reads as "not found", which a reader can't tell from "not read
+  yet"; an empty one reads as "read, nobody on it". So an operator with nobody
+  blocked can say so, and readers that hold back until the deny lists are read
+  can go on.
+- It is a dry run without `--yes`. It refuses wherever `add --new` refuses, and
+  wherever any copy of the list exists. It self-checks before sending. It works
+  for every operator list, and for the item lists under `--namespace`.
+- `planNewList` (in `@bitgate/nostr`) is the plan behind it. `add` and `new`
+  now share one read-and-refuse step and one show-or-send step.
+- **Docs and site:** `operator-lists.md` ("Starting a list empty, so readers
+  know you have none blocked", and the flags table), the README and the site's
+  docs page.
+
+### Fixed — a verdict cached on an event never stands in for a check
+
+- **Every reader checks, and then uses, a fresh copy of the event's seven
+  fields** (`eventFields`, new in `@bitgate/nostr`): `readNamedList`,
+  `resolveNamedLists`, `resolveTermLists`, `decodeScopedList`,
+  `resolveScopedList`, `readCurationSet`, `resolveCurationSet`,
+  `chooseCurrentList`, `checkPlannedList`, `keepVerified` (so
+  `readLabelContributions`, `readContributionLists` and
+  `resolveVerifiedRoster`), `verifyEvents`, and the runtime's `ingestEvent`,
+  `ingestVerified` and loaders. nostr-tools' `verifyEvent` caches its verdict
+  on the object under a symbol, and a spread copy carries it. So an event
+  checked once, then copied with a field changed and handed to a reader with
+  that `verifyEvent`, used to be believed without a check. BitGate's own
+  `verifyEvent` caches nothing on the object. Found by BitUnlock in its own
+  readers.
+- **Tests:** `tests/security/cached-verdict.test.js` hands each reader such a
+  copy; all eight reader tests failed before this change.
+- **Docs and site:** `governance-lists.md`, `shadow-comparison.md`, the README
+  and the site's docs page.
+
+### Changed — a listing may be any addressable kind; added `shops`
+
+- **`parseListingCoordinate` / `LISTING_COORDINATE` take kinds 30000 to
+  39999.** Under a platform the maker's own note is the listing: a hat
+  `37303:<maker>:<d>`, a paid world `37300:<key>:<d>`. The name rule is
+  BitUnlock's, unchanged, and every kind-30078 coordinate reads exactly as
+  before.
+- **`listings-blocked` and `listings-allowed` can now name one hat.** A
+  `30023` or other addressable coordinate in them, skipped before, now counts.
+- **`shops`:** a named list (`bitunlock.shops:governance:address-allow:v1`) of
+  worlds (37300) that may be shops, paid a share for what is sold in them where
+  a platform's terms say `br:shops bitgate:<root>`. It sells and shows nothing by
+  itself. It is in the vocabulary, the vectors and `bitgate lists` (always
+  `bitunlock.shops`).
+- **Docs and site:** `governance-lists.md`, `operator-lists.md`,
+  `shadow-comparison.md`, the README and the site's docs page.
+
 ### Docs — the site and README say what `next` does
 
 - **The site (`packages/site/public`):**

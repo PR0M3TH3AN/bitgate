@@ -23,6 +23,8 @@ export {
   selectReplaceable,
   selectLatest,
   verifyEvents,
+  eventFields,
+  eventCopyKey,
 } from "./replaceable.js";
 
 export {
@@ -175,5 +177,6 @@ export {
   normalizeListEntry,
   operatorListAddress,
   planListChange,
+  planNewList,
   readListEntries,
 } from "./listChange.js";

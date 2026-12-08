@@ -205,8 +205,11 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
       <tr><td><code>words-blocked</code></td><td>a word or phrase blocked, matched as a whole word</td></tr>
       <tr><td><code>items-allowed</code> / <code>items-blocked</code></td><td>an item allowed where items are curated / blocked</td></tr>
       <tr><td><code>item-makers-allowed</code> / <code>item-makers-blocked</code></td><td>a maker whose items are allowed / blocked</td></tr>
+      <tr><td><code>shops</code></td><td>a world that may be a shop, paid a share for what is sold in it; on its own it sells and shows nothing</td></tr>
     </tbody>
   </table>
+
+  <p>Any NIP-01 check will do, nostr-tools' <code>verifyEvent</code> included: every reader checks, and then uses, a fresh copy of the event's seven fields, so a verdict cached on an object never stands in for a check. The same copy from several relays is checked once, and <code>@bitgate/verify</code> remembers signatures it found good (the id recomputed from the content every time), so reading the lists again costs no signature checks.</p>
 
   <ol class="step-list">
     <li>
@@ -223,6 +226,11 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
       <h3>Sign and send</h3>
       <p>The same line with <code>--yes</code>. Undo it with <code>lists remove</code>.</p>
       <pre><code>node packages/cli/src/bin.js lists add worlds-blocked 37300:&lt;publisher&gt;:&lt;name&gt; --key-file &lt;your key file&gt; --yes</code></pre>
+    </li>
+    <li>
+      <h3>Nobody blocked? Publish the list empty</h3>
+      <p>A list never published reads as &ldquo;not found&rdquo;, which a reader can't tell from &ldquo;not read yet&rdquo;. An empty one reads as &ldquo;nobody on it&rdquo;. <code>lists new</code> starts a list with no entries, a dry run until <code>--yes</code>, and refuses if any copy of the list exists.</p>
+      <pre><code>node packages/cli/src/bin.js lists new people-blocked --key-file &lt;your key file&gt; --yes</code></pre>
     </li>
   </ol>
 
