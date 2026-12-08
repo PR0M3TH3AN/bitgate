@@ -598,6 +598,13 @@ copy changed after one genuine check would otherwise be believed unchecked.
 With the fresh copy, any NIP-01 check is safe to pass, nostr-tools' included.
 The runtime does the same in `ingestEvent`, `ingestVerified` and its loaders.
 
+**A copy repeated across relays is checked once.** Within one call,
+`verifyEvents` and `keepVerified` reuse the verdict for a copy equal in all
+seven fields (`eventCopyKey`), whatever check is passed; a copy that differs in
+any field, the id kept or not, is checked on its own. `verifyEvent` from
+`@bitgate/verify` also remembers signatures it found good across calls, with
+the id recomputed every time, so a re-read costs no schnorr checks.
+
 The structure-only codecs (`decodeLabels`, `labelsToContributions`,
 `decodeContribution`, `resolveAuthorityRoster`, `parseCurationSet`) are
 unchanged, for callers that verify upstream, as the runtime does.

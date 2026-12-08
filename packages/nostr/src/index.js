@@ -24,6 +24,7 @@ export {
   selectLatest,
   verifyEvents,
   eventFields,
+  eventCopyKey,
 } from "./replaceable.js";
 
 export {

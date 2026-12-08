@@ -184,7 +184,9 @@ everything in this section works from that single file. It carries no crypto, so
 pass the signature check you already have (`verifyEvent` from nostr-tools, or
 your own) as `verify`. Every reader checks a fresh copy of the event's seven
 fields, so a verdict nostr-tools cached on your object never carries over to a
-changed copy of it.
+changed copy of it. The same copy from several relays is checked once per
+call; `verifyEvent` from `@bitgate/verify` also remembers good signatures
+across calls, so a re-read costs no schnorr checks.
 
 The soft dimension, `ranking`, feeds an ordering rather than a gate:
 `decision.ranking` is `{ effect: "normal" | "downrank", weight }`, which an app

@@ -58,15 +58,23 @@ export function keepVerified(events, verify) {
   /** @type {NostrEvent[]} */
   const kept = [];
   let unverified = 0;
+  // Verdicts in this call, by copy: the same copy from four relays is checked
+  // once. A copy that differs in any field has its own key. See eventCopyKey.
+  /** @type {Map<string, boolean>} */
+  const verdicts = new Map();
   for (const event of Array.isArray(events) ? events : []) {
     // Checked and kept as a fresh copy: a verdict a verifier cached on the
     // caller's object (nostr-tools does) never carries over. See eventFields.
     const fresh = eventFields(event);
-    let ok = false;
-    try {
-      ok = fresh !== null && verify(fresh) === true;
-    } catch {
-      ok = false;
+    const key = fresh === null ? null : JSON.stringify(fresh);
+    let ok = key === null ? false : verdicts.get(key);
+    if (ok === undefined) {
+      try {
+        ok = verify(/** @type {NostrEvent} */ (fresh)) === true;
+      } catch {
+        ok = false;
+      }
+      verdicts.set(/** @type {string} */ (key), ok);
     }
     if (ok && fresh) {
       kept.push(fresh);

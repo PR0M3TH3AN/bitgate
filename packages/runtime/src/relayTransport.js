@@ -9,6 +9,8 @@
 // state, subscribe to reports and mute lists, and publish administrative
 // events. It is not a general-purpose relay client and does not try to be.
 
+import { eventCopyKey } from "@bitgate/nostr";
+
 /**
  * @typedef {import('@bitgate/nostr').NostrEvent} NostrEvent
  * @typedef {import('./interfaces.js').GovernanceTransport} GovernanceTransport
@@ -299,9 +301,13 @@ export function createRelayTransport(urls, options = {}) {
           relays: new Set(),
           handlers: {
             onEvent: (event) => {
-              // Relays overlap heavily; dedupe by id so a caller does not have to.
-              if (event?.id && !collected.has(event.id)) {
-                collected.set(event.id, event);
+              // Relays overlap heavily, so a copy seen already is set aside.
+              // Only a copy the same in all seven fields: a tampered copy that
+              // kept the genuine id must not push the genuine one out before
+              // either is checked. See eventCopyKey.
+              const key = event?.id ? eventCopyKey(event) : null;
+              if (key && !collected.has(key)) {
+                collected.set(key, event);
               }
             },
             onEose: () => {
@@ -332,25 +338,34 @@ export function createRelayTransport(urls, options = {}) {
       // retain every event id it has ever seen for the life of the page. The
       // window only needs to be wide enough to catch the same event arriving
       // from several relays at once.
+      //
+      // A copy is set aside only when all seven fields match one seen already
+      // (eventCopyKey), so the window holds whole copies; it is bounded by
+      // their total length as well as their number. Dropping the oldest only
+      // ever lets a repeat through, to be checked again; it never drops a
+      // copy nobody has seen.
       const maxSeen = subscribeOptions.maxSeen ?? 10_000;
+      const maxSeenChars = subscribeOptions.maxSeenChars ?? 4_000_000;
       /** @type {Set<string>} */
       const seen = new Set();
+      let seenChars = 0;
 
       subscriptions.set(id, {
         filters,
         relays: new Set(),
         handlers: {
           onEvent: (event) => {
-            if (!event?.id || seen.has(event.id)) {
+            const key = event?.id ? eventCopyKey(event) : null;
+            if (!key || seen.has(key)) {
               return;
             }
-            if (seen.size >= maxSeen) {
-              const oldest = seen.values().next().value;
-              if (oldest !== undefined) {
-                seen.delete(oldest);
-              }
+            seen.add(key);
+            seenChars += key.length;
+            while (seen.size > maxSeen || (seenChars > maxSeenChars && seen.size > 1)) {
+              const oldest = /** @type {string} */ (seen.values().next().value);
+              seen.delete(oldest);
+              seenChars -= oldest.length;
             }
-            seen.add(event.id);
             handlers.onEvent?.(event);
           },
           onEose: handlers.onEose,
