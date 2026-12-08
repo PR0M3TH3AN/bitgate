@@ -456,9 +456,14 @@ NSWP's `docs/backlog/item-allow-and-block-lists.md`.
   Only if the owner wants curated listings.
 - [ ] On hold: **a shadow in BitLogin.** Left out of the first round; only if
   wanted later, on the conditions in `docs/shadow-comparison.md`.
-- [ ] On hold: **BitGate run end to end in a Cloudflare Worker and against real
-  relays.** Every trial so far uses stand-in relays and throwaway keys; real
-  relays need the owner's or the orchestrator's OK.
+- [x] **BitGate's runtime relay transport against real relays.** One read-only
+  run on the orchestrator's word (2026-12-08): REQ and CLOSE only, no key, to
+  the four relays `bitgate lists` uses. It read the official key's two
+  published lists, one schnorr check each on the first read and none on the
+  re-read.
+- [ ] On hold: **the standalone file in a Cloudflare Worker.** BitUnlock's Worker
+  already imports it; this is ticked once BitUnlock confirms its deployed
+  Worker carries it.
 
 ## Housekeeping
 
