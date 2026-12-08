@@ -102,6 +102,11 @@ export function isVerifiable(event) {
  * "not verified". A verifier that throws would be a denial-of-service vector,
  * since a single hostile event would break the whole ingestion batch.
  *
+ * A signature found good is remembered (up to `VERIFIED_SIGNATURE_LIMIT`), so
+ * the same event from another relay, or on a re-read, costs a hash rather
+ * than a schnorr check. The id is still recomputed from the content every
+ * time.
+ *
  * @param {NostrEvent} event
  * @returns {boolean}
  */
@@ -112,13 +117,61 @@ export function verifyEvent(event) {
 
   try {
     // Bind the signature to the content, not merely to the claimed id.
+    // Recomputed on every call, remembered or not: a copy with any field
+    // changed has a different id, so it is never mistaken for one checked
+    // before.
     if (computeEventId(event) !== event.id) {
       return false;
     }
-    return schnorr.verify(/** @type {string} */ (event.sig), event.id, event.pubkey);
+    const key = event.id + event.pubkey + event.sig;
+    if (goodSignatures.has(key)) {
+      // Most recently used goes last, so the oldest unused is dropped first.
+      goodSignatures.delete(key);
+      goodSignatures.add(key);
+      return true;
+    }
+    const ok = schnorr.verify(/** @type {string} */ (event.sig), event.id, event.pubkey);
+    if (ok === true) {
+      remember(key);
+    }
+    return ok === true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Signatures already found good, as id + pubkey + sig.
+ *
+ * The same event comes from several relays, and again on every re-read; a
+ * schnorr check costs milliseconds, more on a phone. A schnorr verdict
+ * depends on the id, the pubkey and the signature alone, and the id is
+ * recomputed from the content before this is consulted, so a remembered
+ * `true` is exactly the answer a fresh check would give. Only good results
+ * are kept: a bad one is checked again, and costs the same as before.
+ */
+const goodSignatures = new Set();
+
+/** How many good signatures are remembered; the oldest unused go first. */
+export const VERIFIED_SIGNATURE_LIMIT = 4_096;
+
+/** @param {string} key */
+function remember(key) {
+  goodSignatures.add(key);
+  if (goodSignatures.size > VERIFIED_SIGNATURE_LIMIT) {
+    const oldest = goodSignatures.values().next().value;
+    if (oldest !== undefined) {
+      goodSignatures.delete(oldest);
+    }
+  }
+}
+
+/**
+ * Forget every signature remembered as good, so the next check of each runs
+ * in full. For tests and timing trials; nothing else needs it.
+ */
+export function forgetVerifiedSignatures() {
+  goodSignatures.clear();
 }
 
 /**

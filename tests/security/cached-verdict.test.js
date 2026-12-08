@@ -7,7 +7,9 @@
 // field changed after a genuine check is believed without its signature
 // being checked again. BitUnlock found this in its own readers (2026-12-03).
 //
-// BitGate's own `verifyEvent` caches nothing, but its readers take the
+// BitGate's own `verifyEvent` caches nothing on the object (it remembers good
+// signatures by id + pubkey + sig, the id recomputed from the content every
+// time; see same-id-copies.test.js), but its readers take the
 // caller's verifier, which may be nostr-tools'. So every reader checks, and
 // then uses, a fresh copy of the event's seven fields (`eventFields`). Each
 // test below hands a reader a copy that carries a cached `true` and has had

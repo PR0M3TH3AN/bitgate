@@ -150,6 +150,22 @@ export function eventFields(event) {
 }
 
 /**
+ * A key that two copies share only when all seven fields are the same.
+ *
+ * Copies of one event arrive from several relays. Setting repeats aside by id
+ * alone would let a tampered copy that kept the genuine id, arriving first,
+ * push the genuine one out before either was checked. With this key a copy
+ * that differs in any field is kept, and checked on its own.
+ *
+ * @param {unknown} event
+ * @returns {string | null} `null` for anything but an object
+ */
+export function eventCopyKey(event) {
+  const fresh = eventFields(event);
+  return fresh ? JSON.stringify(fresh) : null;
+}
+
+/**
  * @typedef {(event: NostrEvent) => boolean | Promise<boolean>} SignatureVerifier
  */
 
@@ -174,17 +190,27 @@ export async function verifyEvents(events, verify) {
 
   /** @type {NostrEvent[]} */
   const verified = [];
+  /** Verdicts in this call, by copy: the same copy from four relays is checked once. */
+  /** @type {Map<string, boolean>} */
+  const verdicts = new Map();
   for (const event of events ?? []) {
     const fresh = eventFields(event);
     if (!fresh) {
       continue;
     }
-    try {
-      if (await verify(fresh)) {
-        verified.push(fresh);
+    const key = JSON.stringify(fresh);
+    let ok = verdicts.get(key);
+    if (ok === undefined) {
+      try {
+        ok = (await verify(fresh)) === true;
+      } catch {
+        // A verifier that throws is treated as a rejection, never as a pass.
+        ok = false;
       }
-    } catch {
-      // A verifier that throws is treated as a rejection, never as a pass.
+      verdicts.set(key, ok);
+    }
+    if (ok) {
+      verified.push(fresh);
     }
   }
   return verified;

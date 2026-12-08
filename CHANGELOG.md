@@ -7,6 +7,36 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Fixed — a relay answering first can no longer hide a list; each signature is checked once
+
+- **The relay transport sets a copy aside as a repeat only when all seven
+  fields match one already seen** (`eventCopyKey`, new in `@bitgate/nostr`),
+  in `list` and `subscribe`. It used to set repeats aside by id, before any
+  check: a relay that answered first with a tampered copy under the genuine id
+  had the genuine copy from every honest relay thrown away, the check refused
+  the tampered one, and nothing was left. The operator's blocked person was no
+  longer blocked. The live window is now bounded by total length too
+  (`maxSeenChars`, default 4,000,000); dropping an entry only lets a repeat
+  through, to be checked again.
+- **`verifyEvent` (`@bitgate/verify`) remembers good signatures**, up to
+  `VERIFIED_SIGNATURE_LIMIT` (4,096), as id + pubkey + sig, the oldest unused
+  dropped first. The id is recomputed from the content on every call before
+  the memory is consulted, so a changed copy is still checked in full; bad
+  answers are not kept. `forgetVerifiedSignatures()` clears it.
+- **`verifyEvents` and `keepVerified` check a copy repeated across relays
+  once per call**, whatever verifier is passed (nostr-tools' included).
+- **Measured** (`scripts/verify-cost.mjs`, 300 lists from four stand-in relays,
+  seven runs, a loaded 8-core machine): over BitGate's relay transport a re-read
+  went from 300 schnorr checks (median 1.6 s) to none (14–80 ms); with every
+  relay's copy handed through, a first read went from 1,200 checks (5.8 s) to
+  300 (1.5 s), and a re-read from 1,200 (7.8 s) to none (14 ms).
+- **Tests:** `tests/security/same-id-copies.test.js` (the hostile relay case
+  fails without the transport change), plus unit tests in `@bitgate/verify`,
+  `@bitgate/nostr` and the relay transport. Checking the memory before
+  recomputing the id fails 11 tests.
+- **Docs and site:** `security.md`, `governance-lists.md`, `nips.md`, the
+  README and the site's docs page.
+
 ### Added — `bitgate lists new`: start a list with no entries
 
 - **`bitgate lists new <list>`** publishes a list holding only its `d`, `v`,
@@ -37,7 +67,8 @@ public API changes with it.
   on the object under a symbol, and a spread copy carries it. So an event
   checked once, then copied with a field changed and handed to a reader with
   that `verifyEvent`, used to be believed without a check. BitGate's own
-  `verifyEvent` caches nothing. Found by BitUnlock in its own readers.
+  `verifyEvent` caches nothing on the object. Found by BitUnlock in its own
+  readers.
 - **Tests:** `tests/security/cached-verdict.test.js` hands each reader such a
   copy; all eight reader tests failed before this change.
 - **Docs and site:** `governance-lists.md`, `shadow-comparison.md`, the README

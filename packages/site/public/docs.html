@@ -209,7 +209,7 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
     </tbody>
   </table>
 
-  <p>Any NIP-01 check will do, nostr-tools' <code>verifyEvent</code> included: every reader checks, and then uses, a fresh copy of the event's seven fields, so a verdict cached on an object never stands in for a check.</p>
+  <p>Any NIP-01 check will do, nostr-tools' <code>verifyEvent</code> included: every reader checks, and then uses, a fresh copy of the event's seven fields, so a verdict cached on an object never stands in for a check. The same copy from several relays is checked once, and <code>@bitgate/verify</code> remembers signatures it found good (the id recomputed from the content every time), so reading the lists again costs no signature checks.</p>
 
   <ol class="step-list">
     <li>

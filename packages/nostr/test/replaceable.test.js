@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   coordinateOf,
+  eventCopyKey,
   getTagValue,
   getTags,
   selectLatest,
@@ -122,5 +123,57 @@ describe("verifyEvents", () => {
   it("supports async verifiers", async () => {
     const verified = await verifyEvents([event({})], async () => true);
     expect(verified).toHaveLength(1);
+  });
+
+  it("checks the same copy from several relays once, and keeps each", async () => {
+    const copy = event({ id: "aa".repeat(32), sig: "11".repeat(64) });
+    let calls = 0;
+    const verified = await verifyEvents([copy, structuredClone(copy), { ...copy }], () => {
+      calls += 1;
+      return true;
+    });
+    expect(calls).toBe(1);
+    expect(verified).toHaveLength(3);
+  });
+
+  it("checks a copy that kept the id but changed a field on its own", async () => {
+    const genuine = event({ id: "aa".repeat(32), sig: "11".repeat(64), tags: [["p", "b2".repeat(32)]] });
+    const tampered = { ...genuine, tags: [] };
+    /** @type {any[]} */
+    const seen = [];
+    const verified = await verifyEvents([genuine, tampered], (candidate) => {
+      seen.push(candidate);
+      return candidate.tags.length === 1;
+    });
+    expect(seen).toHaveLength(2);
+    expect(verified).toEqual([genuine]);
+  });
+});
+
+describe("eventCopyKey", () => {
+  it("is the same for copies equal in the seven fields, whatever else they carry", () => {
+    const copy = event({ id: "aa".repeat(32), sig: "11".repeat(64) });
+    expect(eventCopyKey({ ...copy, relay: "wss://one.example" })).toBe(eventCopyKey(structuredClone(copy)));
+  });
+
+  it("differs when any of the seven fields differs", () => {
+    const copy = event({ id: "aa".repeat(32), sig: "11".repeat(64), tags: [["p", "b2".repeat(32)]] });
+    const changes = [
+      { id: "bb".repeat(32) },
+      { pubkey: "c3".repeat(32) },
+      { created_at: 1001 },
+      { kind: 30000 },
+      { tags: [] },
+      { content: "x" },
+      { sig: "22".repeat(64) },
+    ];
+    for (const change of changes) {
+      expect(eventCopyKey({ ...copy, ...change })).not.toBe(eventCopyKey(copy));
+    }
+  });
+
+  it("gives null for anything but an object", () => {
+    expect(eventCopyKey(null)).toBeNull();
+    expect(eventCopyKey("event")).toBeNull();
   });
 });

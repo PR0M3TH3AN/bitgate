@@ -60,6 +60,28 @@ describe("a signature check is required", () => {
   });
 });
 
+describe("keepVerified checks each copy once", () => {
+  it("checks the same copy from several relays once, and keeps each", () => {
+    const list = sign(deny(), ROOT_SK);
+    let calls = 0;
+    const { events, dropped } = keepVerified([list, structuredClone(list), { ...list }], (candidate) => {
+      calls += 1;
+      return verifyEvent(candidate);
+    });
+    expect(calls).toBe(1);
+    expect(events).toHaveLength(3);
+    expect(dropped.unverified).toBe(0);
+  });
+
+  it("refuses a copy that kept the id and signature but changed a field, after the genuine passed", () => {
+    const list = sign(deny(), ROOT_SK);
+    const tampered = { ...list, tags: list.tags.filter((tag) => tag[0] !== "e") };
+    const { events, dropped } = keepVerified([list, tampered, list], verifyEvent);
+    expect(events.map((kept) => kept.tags)).toEqual([list.tags, list.tags]);
+    expect(dropped.unverified).toBe(1);
+  });
+});
+
 describe("readLabelContributions", () => {
   it("reads signed labels and drops a forged one under a moderator's key", () => {
     const real = sign(deny(), MOD_SK);
