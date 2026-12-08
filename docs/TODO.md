@@ -1,6 +1,6 @@
 # BitGate — open items
 
-Updated: 2026-08-10
+Updated: 2026-12-08
 
 BitGate is the standalone governance and policy engine in this repository. The
 existing `@bitgate/core`, `@bitgate/nostr`, `@bitgate/runtime`, `@bitgate/verify`,
@@ -9,16 +9,28 @@ surfaces. The distribution and API work below must be additive and must not
 break current BitGate consumers or the behavior characterized from BitVid and
 BitRoad.
 
+How to read this file: `- [ ]` is open, `- [x]` is done. An item that waits on
+someone else starts with "On hold:" and says what it waits for, or sits under a
+heading with "On hold" in it. The owner's own asks for BitGate are kept in
+NSWP's `docs/backlog/` (`bitgate.md`, `item-allow-and-block-lists.md`); this file
+holds BitGate's side of them.
+
 ## Priority 1 — Distribution
 
-- [ ] Guarantee one browser-ready standalone build: `bitgate.js`.
-    - [ ] Require no npm at runtime.
-    - [ ] Require no runtime dependencies.
-    - [ ] Work directly from vanilla HTML.
-- [ ] Publish predictable downloadable release artifacts.
-- [ ] Provide both an ES module and an npm package.
-- [ ] Verify the standalone build works from ordinary static HTTPS hosts and
-      localhost development without requiring a framework or bundler.
+- [x] Guarantee one browser-ready standalone build: `bitgate.js`. There are two
+      single files: `packages/standalone/dist/bitgate.js` (the headless engine
+      and codecs) and `packages/widget/dist/bitgate.js` (the drop-in elements).
+    - [x] Require no npm at runtime.
+    - [x] Require no runtime dependencies.
+    - [x] Work directly from vanilla HTML (`examples/dropin.html`, the site).
+- [ ] Publish predictable downloadable release artifacts. There are no
+      releases yet; consumers vendor a pinned commit (BitUnlock does).
+- [ ] Provide both an ES module and an npm package. The ES modules exist;
+      nothing is published to npm.
+- [x] Verify the standalone build works from ordinary static HTTPS hosts and
+      localhost development without requiring a framework or bundler. The
+      widget's `bitgate.js` is served by bitgate.vercel.app and by
+      `npm run dev:site`.
 - [ ] Document `file://` limitations and the recommended local development
       server path.
 
@@ -32,7 +44,11 @@ BitRoad.
         action: "view"
       });
 
-- [ ] Standardize decision output:
+      Today the entry points are `runtime.evaluate(target, { profile })` and
+      `evaluateTarget` in `@bitgate/core`.
+
+- [x] Standardize decision output (`GovernanceDecision` in
+      `packages/core/src/policy.js`):
 
       {
         visibility,
@@ -43,26 +59,29 @@ BitRoad.
         evidence
       }
 
-- [ ] Keep the four decision axes independent:
-    - [ ] visibility
-    - [ ] ranking
-    - [ ] interaction
-    - [ ] transaction
-- [ ] Do not collapse all policy outcomes into `allowed`/`blocked`.
-- [ ] Define stable machine-readable reason codes, for example:
-    - [ ] `USER_MUTED`
-    - [ ] `FOLLOWED_USER_REPORTED`
-    - [ ] `MALWARE_SIGNAL`
-    - [ ] `SPAM_SIGNAL`
-    - [ ] `POLICY_BLOCK`
+- [x] Keep the four decision axes independent (ADR 0001):
+    - [x] visibility
+    - [x] ranking
+    - [x] interaction
+    - [x] transaction
+- [x] Do not collapse all policy outcomes into `allowed`/`blocked`.
+- [x] Define stable machine-readable reason codes: `REASON_IDS` in
+      `packages/core/src/reasons.js`, in kebab case. The examples map as
+      `USER_MUTED` → `viewer-mute`, `FOLLOWED_USER_REPORTED` →
+      `trusted-report`, `MALWARE_SIGNAL` and `SPAM_SIGNAL` → `trusted-report`
+      or `trusted-report-threshold` with the category, and `POLICY_BLOCK` →
+      `admin-user-deny`, `admin-event-deny` or `admin-address-deny`.
 - [ ] Define how any legacy adapter verdicts map onto the canonical four-axis
-      decision without losing information.
-- [ ] Define deterministic behavior when an axis is not applicable to an
-      action, such as transaction policy for a read-only view.
+      decision without losing information. `@bitgate/bitvid-compat` holds
+      BitVid's profile but no verdict mapping.
+- [x] Define deterministic behavior when an axis is not applicable to an
+      action: `transaction` is absent, not `allow`, when no profile gate can
+      reach it (ADR 0001).
 
 ## Priority 3 — Shared Context
 
-- [ ] Accept a standardized viewer context:
+- [ ] Accept a standardized viewer context (the shared BitViewer v1;
+      today `setViewer(pubkey)` and `runtime.trust.setContacts`):
 
       {
         pubkey,
@@ -80,81 +99,107 @@ BitRoad.
 - [ ] Keep context normalization separate from policy evaluation so applications
       can pass through native BitLogin/Nostr structures without needless copying.
 - [ ] Define privacy boundaries for context: do not require raw viewer identity,
-      cross-site tracking data, or unnecessary behavioral history.
+      cross-site tracking data, or unnecessary behavioral history. Anything
+      that would make BitGate show or do less for visitors goes to the owner
+      first.
 
 ## Priority 4 — Policies
 
-- [ ] Formalize the `bitgate/1` policy schema.
-- [ ] Make policies serializable, hashable, signable, publishable, and forkable.
-- [ ] Allow policies to be loaded from signed Nostr events.
-- [ ] Verify policy signatures, schema versions, hashes, and issuer metadata
-      before using a policy; fail safely when verification is ambiguous.
-- [ ] Support named policy profiles, for example:
-    - [ ] `social`
-    - [ ] `comments`
-    - [ ] `marketplace-browse`
-    - [ ] `marketplace-checkout`
-    - [ ] `messaging`
-- [ ] Keep app-specific policy configuration outside the core engine.
+- [ ] Formalize the `bitgate/1` policy schema. The policy document exists
+      (kind 30078, `d=<ns>:governance:policy:v1`, checked by
+      `normalizePolicyDefinition`), but its wire format is not written up in
+      `docs/governance-lists.md`.
+- [x] Make policies serializable, hashable, signable, publishable, and forkable:
+      a policy is JSON, `fingerprint` hashes it, and the root signs and
+      publishes it as a kind-30078 document that anyone may copy under their own
+      root.
+- [x] Allow policies to be loaded from signed Nostr events
+      (`applyRootPolicy`; root only, signature required).
+- [x] Verify policy signatures, schema versions, hashes, and issuer metadata
+      before using a policy; fail safely when verification is ambiguous. A
+      document is taken only from the configured root with a good signature
+      and a known version, and a malformed one leaves the working policy in
+      place. Policies are not pinned by hash.
+- [x] Support named policy profiles. Each application names its own (for
+      example `feed`, `checkout`, `messaging`); the presets `social`,
+      `commerce`, `admin-only` and `allowlist` ship.
+- [x] Keep app-specific policy configuration outside the core engine (ADR 0003).
 - [ ] Define policy precedence, composition, conflict resolution, and explicit
-      override rules when multiple policies apply.
-- [ ] Make policy evaluation deterministic and testable for the same input,
-      policy set, and evaluation time.
+      override rules when multiple policies apply. Within one decision,
+      composition is the ladder maximum per axis (ADR 0001); across policies
+      it is not defined.
+- [x] Make policy evaluation deterministic and testable for the same input,
+      policy set, and evaluation time (`docs/checkpoints.md`, checkpoint 2;
+      the conformance suite).
 - [ ] Document policy expiry, revocation, cache behavior, and offline behavior.
 
 ## Priority 5 — Explainability
 
-- [ ] Make every decision explainable.
-- [ ] Return machine-readable reasons.
+- [x] Make every decision explainable: every decision carries `reasons` and
+      `evidence`.
+- [x] Return machine-readable reasons.
 - [ ] Return optional human-readable explanations without making UI copy part
-      of the stable machine contract.
+      of the stable machine contract. The engine emits no prose; applications
+      map reason IDs to their own words.
 - [ ] Support `gate.explain(decision)`.
-- [ ] Make it straightforward for applications to answer:
-    - [ ] “Why was this hidden?”
-    - [ ] “Why can't I reply?”
-    - [ ] “Why is checkout disabled?”
-- [ ] Include enough evidence references to audit a decision without exposing
-      unnecessary private viewer data.
-- [ ] Distinguish the policy reason, the evidence source, and the resulting
+- [ ] Make it straightforward for applications to answer “Why was this
+      hidden?”, “Why can't I reply?” and “Why is checkout disabled?”.
+- [x] Include enough evidence references to audit a decision without exposing
+      unnecessary private viewer data (`evidence`, with contributor keys only
+      where a profile sets `exposeEvidence`; the owner kept that default on
+      2026-12-04).
+- [x] Distinguish the policy reason, the evidence source, and the resulting
       action; do not imply that a signal is proof when it is only a heuristic.
+      A reason names what was seen (`trusted-report`, with its category, count,
+      threshold and source); the action is the axis effect.
 - [ ] Define stable explanation behavior for conflicting signals, unavailable
       evidence, expired policies, and fail-open/fail-closed choices.
 
 ## Priority 6 — Documentation
 
-- [ ] Add a vanilla HTML example.
-- [ ] Add a BitLogin + BitGate example.
-- [ ] Add a social feed example.
-- [ ] Add a commerce example.
-- [ ] Document the difference between:
-    - [ ] hide
-    - [ ] downrank
-    - [ ] warn
-    - [ ] interaction deny
-    - [ ] transaction deny
+- [x] Add a vanilla HTML example (`examples/dropin.html`).
+- [ ] Add a BitLogin + BitGate example. The README has a snippet
+      (`provider.useSigner(window.nostr)`), not an example.
+- [x] Add a social feed example (`examples/feed-ranking.mjs`).
+- [x] Add a commerce example (`examples/commerce/`).
+- [ ] Document the difference between hide, downrank, warn, interaction deny
+      and transaction deny. ADR 0001 lists the ladders without saying what each
+      step means for a visitor.
 - [ ] Document the canonical API in relation to the existing package APIs and
-      how current consumers migrate without a forced rewrite.
-- [ ] Document the security and privacy boundaries of local policy evaluation,
-      signed Nostr policies, and remotely supplied evidence.
+      how current consumers migrate without a forced rewrite. Waits for the
+      canonical API above.
+- [x] Document the security and privacy boundaries of local policy evaluation,
+      signed Nostr policies, and remotely supplied evidence (`docs/security.md`).
+- [ ] Lead the README with the general policy-engine framing and add one or two
+      worked examples that are not moderation (an access gate, a transaction
+      gate). From the 2026-08-11 design review below; docs only, not new scope.
 
 ## Compatibility and testing gates
 
-- [ ] Preserve existing package APIs while introducing the canonical BitGate
-      API.
-- [ ] Preserve the behavior characterized from BitVid and BitRoad during
-      extraction and future policy-engine changes.
+Standing rules for every change (not tasks):
+
+- Preserve existing package APIs while introducing the canonical BitGate API.
+- Preserve the behavior characterized from BitVid and BitRoad during
+  extraction and future policy-engine changes (`tests/conformance/`).
+- Run the existing build, typecheck, and test suite before and after changes;
+  standalone work must not replace or mutate current package output.
+
+Open:
+
 - [ ] Add unit tests for canonical decision-axis independence, stable reason
       codes, legacy verdict mapping, policy precedence, and explainability.
+      Reason codes and axis composition have tests; legacy mapping, precedence
+      across policies and `explain` have none yet.
 - [ ] Add tests for signed policy verification, malformed policies, unknown
-      schema versions, expired policies, and ambiguous evidence.
+      schema versions, expired policies, and ambiguous evidence. Refused and
+      malformed root policies are tested (`packages/runtime/test/runtime.test.js`);
+      expiry is not.
 - [ ] Add browser integration tests for the standalone `bitgate.js` artifact
-      from vanilla HTML.
+      from vanilla HTML. The widget is tested under happy-dom; the standalone
+      file only from Node.
 - [ ] Test the npm package and ES-module import paths from a clean consumer
       project.
 - [ ] Test the definition-of-done examples against the published artifact.
-- [ ] Run the existing build, typecheck, and test suite before and after
-      changes; standalone work must not replace or mutate current package
-      output.
 
 ## Definition of done
 
@@ -166,20 +211,28 @@ unchanged.
 
 ## Open design decisions
 
-- [ ] Choose the exact `bitgate/1` event kind and signed-policy event format.
-- [ ] Choose the canonical TypeScript types and runtime validation strategy.
+- [x] Choose the exact `bitgate/1` event kind and signed-policy event format:
+      kind 30078, `d=<namespace>:governance:<scope>:v1`, the policy under scope
+      `policy` (`docs/governance-lists.md`, `docs/nips.md`).
+- [x] Choose the canonical TypeScript types and runtime validation strategy:
+      JSDoc types checked by `tsc`, declarations built per package
+      (`npm run build:types`), and `normalize*` functions that refuse bad input
+      at run time.
 - [ ] Decide whether `gate.explain(decision)` is pure/local only or may resolve
       additional evidence asynchronously.
 - [ ] Decide default fail-open/fail-closed behavior per axis and per action.
+      Settled so far: without a signature check all administrative state is
+      refused, and an allow-only list that cannot be read allows nothing.
 - [ ] Decide how policy profile discovery works without creating a centralized
       authority or leaking private application context.
-- [ ] Decide whether standalone output is generated from the canonical engine
-      directly or from a separately maintained browser entry point.
+- [x] Decide whether standalone output is generated from the canonical engine
+      directly or from a separately maintained browser entry point: directly,
+      `packages/standalone` bundles `@bitgate/core` and `@bitgate/nostr`.
 - [ ] Decide how browser builds expose version and integrity metadata.
 
-## BitBlocks App Kit compatibility layer
+## On hold — BitBlocks App Kit compatibility layer
 
-Do this only after BitLogin, BitGate, and BitFeed each have clean standalone
+On hold: waits until BitLogin, BitGate, and BitFeed each have clean standalone
 APIs. BitBlocks is an optional integration layer, not a replacement for any of
 the three libraries. It must not merge their implementations or make an app
 depend on the kit when it only needs BitGate.
@@ -314,19 +367,23 @@ The design was agreed with it; the record is `docs/reports/2026-11-21-lists-answ
   `docs/shadow-comparison.md`. Building it is each project's own work.
 - [x] `bitgate lists show | add | remove`: the operator keeps the portal's lists
   (`docs/operator-lists.md`).
-- [ ] The portal's admin panel, signing through BitLogin: a design in
-  `docs/operator-lists.md`, to be built once BitLogin has the narrow grant.
-- [ ] Hidden (encrypted) lists, which need a group key. That is a new version,
-  coming with NSWP's sealed kind.
+- [ ] On hold: the portal's admin panel, signing through BitLogin. A design is
+  in `docs/operator-lists.md`. It waits for the owner to ask for it, and then
+  for BitLogin's narrow grant (sign kind 30078 only for the operator's own
+  list `d`).
+- [ ] On hold: hidden (encrypted) lists, which need a group key. That is a new
+  version; it waits for NSWP's sealed kind.
 - [ ] Decide whether application-wide lists get an entry cap. Refusing a long
-  block list unblocks everyone on it.
+  block list unblocks everyone on it. (Scoped lists are capped at 2,000
+  entries, `MAX_SCOPED_LIST_ENTRIES`.)
 
 ## Requests from BitPortal / NSWP (2026-11-17)
 
-BitPortal is a proposed spatial-web directory built on the four blocks
+BitPortal is a spatial-web directory built on the four blocks
 (`PR0M3TH3AN/Nostr-Spatial-Web-Protocol--NSWP-`, `spec.md` v0.3 §15, §21.1).
-It is a spec only; nothing consumes BitGate yet. These are the gaps found while
-writing it. None is approved work, and each needs the owner's go-ahead.
+When this section was written it was a spec only; since 2026-12-03 BitPortal
+and BitUnlock read BitGate's lists. These are the gaps found while writing it.
+None is approved work, and each needs the owner's go-ahead.
 
 BitPortal maps the four dimensions directly: `visibility` on lobby shelves,
 `interaction` at the portal confirmation step, `transaction` before a paid
@@ -336,7 +393,8 @@ served from.
 
 ### New ask (not tracked elsewhere in this file)
 
-- [ ] **Web origin (or URL) as a target type.** Targets today are `user`,
+- [ ] On hold: **Web origin (or URL) as a target type.** Waits for the owner's
+  go-ahead. Targets today are `user`,
   `event` and `address` (`packages/core/src`). A world is a website, and a bad
   actor can keep one domain while rotating keys and world IDs, which escapes
   both pubkey and coordinate labels. Wanted: a label or report that targets an
@@ -363,6 +421,56 @@ served from.
   real contacts. BitPortal's starter set relies on exactly this.
 - Kebab reason IDs, mapped to BitPortal's own wording.
 
+## Operator lists and consumers (2026-12)
+
+The operator's lists (worlds, people, topics, words, items, item makers, shops)
+are built and read by BitPortal and BitUnlock; see `docs/operator-lists.md` and
+NSWP's `docs/backlog/item-allow-and-block-lists.md`.
+
+- [ ] On hold: **lists for agent skills** (skills allowed, skills blocked, by
+  skill or by publisher), the same shape as the item lists. Waits until skills
+  have addresses (a Tessera listing's signed coordinate). The owner's ask,
+  2026-12-02, in NSWP's `item-allow-and-block-lists.md`.
+- [ ] On hold: **how a client reads the item lists**, so worlds can be told
+  which items the operator's lists block. Waits for the NSWP builder and
+  BitPortal to ask; nothing to build before then.
+- [ ] On hold: **BitUnlock's update to 3c8b7d6.** BitUnlock re-vendors the
+  standalone file and answers a read-only question about how it reads relays;
+  the answer goes to the orchestrator. Any BitGate work follows from it.
+- [x] The official key's empty `people-blocked` list, published by the
+  orchestrator on the owner's word (2026-12-04) with `bitgate lists new`
+  (PR 30).
+- [x] Who is root and who holds the curator key: decided 2026-12-08 (the
+  owner's official key as root, signing only who the curators are; a separate
+  curator key, both in signers). Recorded in NSWP's `docs/backlog/bitgate.md`.
+
+## On hold — waiting on the owner
+
+- [ ] On hold: **the curator's lists, published to public relays.** The owner's
+  word, once they are built and tried (NSWP's `docs/backlog/bitgate.md`).
+- [ ] On hold: **the real shadow run, then the switches** (`docs/shadow-comparison.md`):
+  14 days on the real lists with no unexplained disagreement, and at least 20
+  logged decisions of each kind for BitUnlock. Waits for the curator's lists;
+  each switch is the owner's word, BitPortal first.
+- [ ] On hold: **`may-sell-listing-curated`**, stricter than BitUnlock is today.
+  Only if the owner wants curated listings.
+- [ ] On hold: **a shadow in BitLogin.** Left out of the first round; only if
+  wanted later, on the conditions in `docs/shadow-comparison.md`.
+- [ ] On hold: **BitGate run end to end in a Cloudflare Worker and against real
+  relays.** Every trial so far uses stand-in relays and throwaway keys; real
+  relays need the owner's or the orchestrator's OK.
+
+## Housekeeping
+
+- [ ] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
+  `VERSION`). Its lockfile part is already on `main`; the `VERSION` part
+  belongs with "version and integrity metadata" above.
+- [ ] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
+  the repository root into `docs/`, or retire it now that `docs/checkpoints.md`
+  records what was built.
+- [ ] A vitest worker RPC timeout, seen once under very heavy load (PR 20,
+  load 44 on 8 cores). The rerun passed; nothing was changed.
+
 ## Design review — external critique (2026-08-11)
 
 From an outside review of the BitBlocks stack. BitGate was called "underrated."
@@ -372,10 +480,9 @@ From an outside review of the BitBlocks stack. BitGate was called "underrated."
   this actor, object, context, and evidence, what is permitted?" — which spans
   permissions, marketplace-fraud controls, age/reputation gates, community
   rules, transaction policy, content warnings, and app governance, not just
-  hide/allow. This is a DOCS/framing task: lead the README with the general
-  framing and add a couple of non-moderation worked examples (e.g. an
-  access/permission gate, a transaction-policy gate). **Deliberately not a
-  feature request** — the engine is already general; per the stack-wide
-  "resist over-expansion" discipline, reframe rather than expand.
+  hide/allow. This is a DOCS/framing task, tracked as an open box under
+  Priority 6. **Deliberately not a feature request** — the engine is already
+  general; per the stack-wide "resist over-expansion" discipline, reframe
+  rather than expand.
 - The four-dimension decision model and the trust-vs-authority split were called
   out as the strong, differentiated ideas — lead with them.
