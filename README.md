@@ -162,7 +162,8 @@ shown, no replies, no payment, with the reason `lists-unread`. The veil says
 after the relay time limit. A list is read when the root's copy is found, even
 empty, or when two or more relays answered and none had one (known empty). See
 the integration guide, "When the operator's lists can't be read". A saved copy
-applies at any age, with `explain().asOf` saying when it was saved. A load that
+(the lists and the operator's policy) applies at any age, with
+`explain().asOf` saying when it was saved. A load that
 failed, or left a list unread, is retried quietly in the background until every
 list is read, with or without a saved copy.
 
