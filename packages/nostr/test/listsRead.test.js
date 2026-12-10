@@ -133,6 +133,19 @@ describe("knownEmptyNotices", () => {
     ]);
   });
 
+  it("says a saved answer is from an earlier load, however many relays answered now", () => {
+    const saved = read([], { relaysAnswered: 2 }).knownEmpty;
+    for (const relaysAnswered of [0, 1, undefined]) {
+      expect(knownEmptyNotices(read([], { relaysAnswered, knownEmpty: saved }))).toEqual([
+        `No block list published for ${encodeNpub(ROOT)} (known from an earlier load); showing everyone. Publish one with \`bitgate lists new\`.`,
+      ]);
+    }
+  });
+
+  it("counts the relays as it should for more than two", () => {
+    expect(knownEmptyNotices(read([], { relaysAnswered: 5 }))[0]).toContain("(5 relays answered)");
+  });
+
   it("says nothing when every block list was found", () => {
     const events = ["user-deny", "event-deny", "address-deny"].map((kind) => copy(kind));
     expect(knownEmptyNotices(read(events, { relaysAnswered: 1 }))).toEqual([]);

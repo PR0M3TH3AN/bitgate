@@ -35,8 +35,10 @@ public API changes with it.
 - **Read** means the root's copy was found and can be read, even empty, or
   known empty: two or more relays answered and none had the root's copy. That
   case logs once, in the words BitFeed uses: "No block list published for
-  npub… (<n> relays answered); showing everyone. Publish one with
-  `bitgate lists new`." It holds when no relay answered, one
+  npub… (2 relays answered); showing everyone. Publish one with
+  `bitgate lists new`." ("(known from an earlier load)" when only a saved
+  answer says so. A count shows only at two or more relays, since one answer
+  never makes a list known empty.) It holds when no relay answered, one
   did, a copy the root signed can't be parsed, a copy the root signed is dated
   more than ten minutes ahead, or the list is someone else's under the same
   name. A copy that fails the signature check is ignored before anything else

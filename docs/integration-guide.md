@@ -172,7 +172,8 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   empty. Or **known empty**: two or more relays answered and none had the
   root's copy. The console then says once, in the words BitFeed uses: *"No
   block list published for npub1… (3 relays answered); showing everyone.
-  Publish one with `bitgate lists new`."* It holds
+  Publish one with `bitgate lists new`."* When only a saved answer says so,
+  the parenthesis reads *"(known from an earlier load)"*. It holds
   when no relay answered, only one did, a copy the root signed can't be
   parsed, or a copy the root signed is dated more than ten minutes ahead.
   A copy that fails the signature check isn't a copy: it is ignored, as if no

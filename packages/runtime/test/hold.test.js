@@ -234,7 +234,7 @@ describe("what read means", () => {
     // With no relay answering, the saved answer still stands, and still says so.
     await next.loadAdministrativeState();
     expect(next.listsState).toBe("read");
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("(0 relays answered); showing everyone"));
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("(known from an earlier load); showing everyone"));
   });
 
   it("keeps knownEmpty as BitFeed names it, and a real copy replaces it", async () => {

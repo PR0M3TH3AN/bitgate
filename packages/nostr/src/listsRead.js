@@ -187,9 +187,11 @@ export function resolveListsRead(events, options) {
  * Pure: it returns them and logs nothing.
  *
  * - When a block list is known empty, one line for the operator, worded as
- *   BitFeed words it: "No block list published for npub… (<n> relays
- *   answered); showing everyone. Publish one with `bitgate lists new`." `<n>`
- *   is `relaysAnswered`, or 0 when none was given (a saved pair).
+ *   BitFeed words it: "No block list published for npub… (2 relays
+ *   answered); showing everyone. Publish one with `bitgate lists new`.". When
+ *   it is known empty only from a saved `knownEmpty` pair
+ *   (fewer than two relays answered this time), the parenthesis reads "(known
+ *   from an earlier load)" instead.
  * - When the read was given neither `relaysAnswered` nor `knownEmpty` and a
  *   block list is unread: why strangers stay held.
  *
@@ -201,9 +203,13 @@ export function knownEmptyNotices(read) {
   const lines = [];
   const deny = read.lists.filter((row) => DENY_LIST_KINDS.includes(row.list));
   if (deny.some((row) => row.status === "known_empty")) {
+    const answered = read.relaysAnswered ?? 0;
+    // A count shows only when it made the list known empty, so it is always
+    // two or more: "relays". One answer never does; a saved pair is said so.
+    const how = answered >= 2 ? `${answered} relays answered` : "known from an earlier load";
     lines.push(
-      `No block list published for ${encodeNpub(read.signer)} (${read.relaysAnswered ?? 0} relays answered); ` +
-        "showing everyone. Publish one with `bitgate lists new`.",
+      `No block list published for ${encodeNpub(read.signer)} (${how}); showing everyone. ` +
+        "Publish one with `bitgate lists new`.",
     );
   }
   if (read.relaysAnswered === undefined && read.knownEmpty === undefined && deny.some((row) => !isListRead(row))) {
