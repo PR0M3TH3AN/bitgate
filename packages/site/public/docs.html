@@ -300,6 +300,15 @@ toBitvidModeration(decision, { rest }); // the same object back</code></pre>
     <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/governance-lists.md">docs/governance-lists.md</a>,
     "Policy documents".
   </p>
+
+  <h3>Starting from someone else's</h3>
+  <p>
+    To reuse a published policy, name its publisher: there's no directory of
+    policies to search. This reads their newest signed copy, checked as a
+    reader would, and prints it for you to copy, pin or publish as your own.
+    Read-only; no key needed.
+  </p>
+  <pre><code>node packages/cli/src/bin.js policy show --operator &lt;their npub&gt; --namespace &lt;their namespace&gt;</code></pre>
 </section>
 
 <section class="container narrow">
