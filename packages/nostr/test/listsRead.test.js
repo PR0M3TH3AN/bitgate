@@ -129,7 +129,7 @@ describe("a copy the operator didn't sign isn't a copy", () => {
 describe("knownEmptyNotices", () => {
   it("returns the console line for a block list known empty, and logs nothing itself", () => {
     expect(knownEmptyNotices(read([], { relaysAnswered: 2 }))).toEqual([
-      `No block list published for ${encodeNpub(ROOT)}; showing everyone. Publish one with \`bitgate lists new\`.`,
+      `No block list published for ${encodeNpub(ROOT)} (2 relays answered); showing everyone. Publish one with \`bitgate lists new\`.`,
     ]);
   });
 

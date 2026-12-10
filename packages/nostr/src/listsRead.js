@@ -186,8 +186,10 @@ export function resolveListsRead(events, options) {
  * The console lines a read calls for, for the application to log once each.
  * Pure: it returns them and logs nothing.
  *
- * - When a block list is known empty: "No block list published for npub…;
- *   showing everyone. Publish one with `bitgate lists new`."
+ * - When a block list is known empty, one line for the operator, worded as
+ *   BitFeed words it: "No block list published for npub… (<n> relays
+ *   answered); showing everyone. Publish one with `bitgate lists new`." `<n>`
+ *   is `relaysAnswered`, or 0 when none was given (a saved pair).
  * - When the read was given neither `relaysAnswered` nor `knownEmpty` and a
  *   block list is unread: why strangers stay held.
  *
@@ -199,7 +201,10 @@ export function knownEmptyNotices(read) {
   const lines = [];
   const deny = read.lists.filter((row) => DENY_LIST_KINDS.includes(row.list));
   if (deny.some((row) => row.status === "known_empty")) {
-    lines.push(`No block list published for ${encodeNpub(read.signer)}; showing everyone. Publish one with \`bitgate lists new\`.`);
+    lines.push(
+      `No block list published for ${encodeNpub(read.signer)} (${read.relaysAnswered ?? 0} relays answered); ` +
+        "showing everyone. Publish one with `bitgate lists new`.",
+    );
   }
   if (read.relaysAnswered === undefined && read.knownEmpty === undefined && deny.some((row) => !isListRead(row))) {
     lines.push(
