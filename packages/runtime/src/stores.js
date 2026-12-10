@@ -8,6 +8,7 @@ import {
   createAuthorityState,
   createEmptyAdminState,
   fingerprint,
+  normalizeEventId,
   normalizePubkey,
   reduceAdminState,
   serializeAdminState,
@@ -149,6 +150,8 @@ export class TrustGraphStore extends Emitter {
     this.blocks = new Set();
     /** @type {Set<string>} */
     this.mutes = new Set();
+    /** @type {Set<string>} Event ids the viewer muted */
+    this.mutedEvents = new Set();
     this.fingerprint = this.#computeFingerprint();
   }
 
@@ -176,6 +179,20 @@ export class TrustGraphStore extends Emitter {
     this.#emitIfChanged();
   }
 
+  /** @param {Iterable<string>} ids - Event ids (hex) the viewer muted */
+  setMutedEvents(ids) {
+    /** @type {Set<string>} */
+    const normalized = new Set();
+    for (const id of ids ?? []) {
+      const hex = normalizeEventId(id);
+      if (hex) {
+        normalized.add(hex);
+      }
+    }
+    this.mutedEvents = normalized;
+    this.#emitIfChanged();
+  }
+
   /**
    * Clear viewer-specific state when the viewer changes.
    *
@@ -185,6 +202,7 @@ export class TrustGraphStore extends Emitter {
     this.contacts = new Set();
     this.blocks = new Set();
     this.mutes = new Set();
+    this.mutedEvents = new Set();
     this.#emitIfChanged();
   }
 
@@ -215,6 +233,7 @@ export class TrustGraphStore extends Emitter {
       seeds: this.seeds,
       blocks: this.blocks,
       mutes: this.mutes,
+      mutedEvents: this.mutedEvents,
     });
   }
 

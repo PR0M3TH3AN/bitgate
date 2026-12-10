@@ -153,8 +153,11 @@ import { createMemoryTransport, createMemoryStorage } from "@bitgate/runtime";
 ```js
 import { collectTargets, evaluateObject } from "@bitgate/core";
 
-runtime.setViewer(viewerPubkey);        // do this FIRST — it clears viewer state
-runtime.trust.setContacts(followList);  // then seed trust
+runtime.setViewer({                     // do this FIRST — a new key clears viewer state
+  pubkey: viewerPubkey,
+  follows: followList,
+  mutes: { pubkeys: mutedKeys },
+});
 await runtime.loadAdministrativeState();
 
 runtime.setActiveTargets(collectTargets(products, productAdapter));
@@ -170,8 +173,35 @@ const governed = products.map((product) =>
 );
 ```
 
-Order matters in one place: `setViewer` clears viewer-scoped state by design, so
-seed contacts, blocks, and overrides *after* it, never before.
+Order matters in one place: `setViewer` clears viewer-scoped state when the key
+changes, so seed contacts, blocks, and overrides *after* it, never before.
+
+### The viewer object (BitViewer v1)
+
+`setViewer` takes a hex key, as it always has, or the BitViewer v1 object that
+BitFeed takes too:
+`{ pubkey?, relays?, follows?, interests?, mutes?: { pubkeys?, hashtags?, events?, words? }, session? }`.
+Every field is a string or an array of strings. The reference is
+[BitFeed's `docs/nostr.md`](https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md);
+this is what BitGate does with it:
+
+| Field | BitGate |
+| --- | --- |
+| `pubkey` | the viewer (hex or npub); missing means nobody signed in |
+| `follows` | the trust graph, as `runtime.trust.setContacts` |
+| `mutes.pubkeys` | the viewer's muted people: the `viewer-mute` reason |
+| `mutes.events` | the viewer's muted notes: the `viewer-mute` reason on that note |
+| `relays`, `interests`, `mutes.hashtags`, `mutes.words` | carried, not used: BitGate judges keys, notes and addresses, not text |
+| `session` | carried and never read, stored, logged or sent |
+
+- **Missing is not known; `[]` is known empty.** A missing field leaves what
+  BitGate had, and `hydrate()` may fill it from the cache. A field given,
+  even empty, replaces it and the cache does not overwrite it.
+- **A field of the wrong type is refused** with a `TypeError`, and the viewer
+  BitGate had stays. Entries that are not keys are dropped.
+- **`runtime.viewer` is the object as given,** uncopied, so it can be passed on
+  to BitFeed unchanged. With a key it is `{ pubkey }`.
+- `readViewer(viewer)` (`@bitgate/runtime`) reads one without a runtime.
 
 ## 6. Define your roles
 
