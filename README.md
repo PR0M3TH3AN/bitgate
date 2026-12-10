@@ -50,7 +50,7 @@ equivalent to following the operator's seed list.
 | `@bitgate/testing` | Conformance harness. |
 | `@bitgate/widget` | Drop-in custom elements: viewer controls and a moderator console. |
 | `@bitgate/standalone` | The headless engine + Nostr codecs bundled into one self-contained ESM file for no-build static sites. |
-| `@bitgate/bitvid-compat` | Reference application profile for the characterization corpus. |
+| `@bitgate/bitvid-compat` | Reference application profile for the characterization corpus, and BitVid's moderation verdict mapped onto the canonical decision and back (`docs/legacy-mapping.md`). |
 | `@bitgate/cli` | `bitgate lists show \| add \| remove`: an operator keeps the portal's signed allow and block lists. |
 
 ## Quick start — a static page
