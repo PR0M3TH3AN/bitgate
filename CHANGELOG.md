@@ -7,6 +7,12 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Site: the gates beyond moderation
+
+- The home page keeps its moderation-first title and eyebrow, and adds one
+  line under the lead naming an access gate and a transaction gate, linked to
+  `examples/access-gate.mjs` and `examples/transaction-gate.mjs`.
+
 ### Docs: BitGate as a policy engine
 
 - The README now leads with the general framing (what is permitted, given an

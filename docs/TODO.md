@@ -204,8 +204,9 @@ holds BitGate's side of them.
 - [x] Lead the README with the general policy-engine framing and add one or two
       worked examples that are not moderation (an access gate, a transaction
       gate): `examples/access-gate.mjs` and `examples/transaction-gate.mjs`,
-      pinned by `tests/policy-examples.test.js` (2026-12-10). The site still
-      leads with moderation; changing it waits on the orchestrator.
+      pinned by `tests/policy-examples.test.js` (2026-12-10). The site stays
+      moderation-first (the orchestrator), with one line under the lead naming
+      the access and transaction gates, linked to the two examples.
 
 ## Compatibility and testing gates
 
