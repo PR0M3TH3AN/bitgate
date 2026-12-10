@@ -266,9 +266,25 @@ Each fix lands with before and after numbers in its PR.
       after them is kept while they're unchanged: the first decision after a
       report now takes 3–11 ms, and the fingerprint's value is unchanged
       (2026-12-10).
+- [x] A change to the operator's lists re-fingerprinted the whole list for
+      the snapshot (100–300 ms with 20,000 entries). The snapshot fingerprint
+      is now built from the admin store's own fingerprint, which also covers
+      who contributed each entry: a list change costs 72–170 ms in all, down
+      from 115–228 ms, and the first decision after it 1–3 ms (2026-12-10).
 - [ ] A change to the operator's lists recomputes every decision for every
       viewer (200 of 200,000 changed when one author was added to a
-      20,000-entry list), and re-fingerprints the list (about 200 ms).
+      20,000-entry list). Left as measured (the orchestrator, 2026-12-10):
+      the recompute is lazy, about 15–40 ms per viewer at its next render,
+      and list edits are rare next to reports. Narrowing it would mean
+      diffing the old and new lists and dropping only what each changed
+      account touches: its user target, its events and addresses (a block
+      reaches them), every target it reported or muted (a denied account's
+      signals stop counting), and the allowlist and unread-hold cases. A
+      missed path leaves a stale allow, which is worse than the cost.
+      Revisit if an app shows list edits arriving often.
+- [ ] Reducing the operator's lists again on every change
+      (`reduceAdminState`) is now the largest part of a list change: about
+      45–100 ms with 20,000 entries.
 - [x] A cached decision held about 1.4 KB, so the room's 200,000 decisions
       held about 270 MB while the viewer objects lived. Equal parts (the
       axes, reasons, evidence) now share one frozen copy: 470 bytes each,

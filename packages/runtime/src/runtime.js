@@ -50,7 +50,7 @@ import {
   LABEL_KIND,
 } from "@bitgate/nostr";
 
-import { createSnapshotFingerprinter } from "@bitgate/core";
+import { fingerprint } from "@bitgate/core";
 
 import { Emitter } from "./emitter.js";
 
@@ -165,8 +165,6 @@ export class GovernanceRuntime extends Emitter {
   #generation = 0;
   /** One frozen copy of each common decision part, shared by the decisions that say it. */
   #parts = new SharedParts();
-  /** Snapshot fingerprints, keeping the hash of the operator's lists while they're unchanged. */
-  #fingerprintSnapshot = createSnapshotFingerprinter();
   /**
    * Bumped on every change that reaches a decision. A change that names its
    * targets (a report, a mute list, an override) goes in `#changes`, so a
@@ -1653,15 +1651,19 @@ export class GovernanceRuntime extends Emitter {
 
   /**
    * The current snapshot fingerprint, computed once per snapshot.
+   *
+   * The operator's lists and roles come in as the fingerprints their store
+   * keeps (computed once per change to them), not as the lists themselves,
+   * so neither a report nor a list change re-hashes a long list here.
    * @returns {string}
    */
   snapshotFingerprint() {
     if (!this.cachedSnapshotFingerprint) {
       const snapshot = this.snapshot();
       const policy = this.policies.policy;
-      this.cachedSnapshotFingerprint = this.#fingerprintSnapshot({
-        authority: snapshot.authority,
-        admin: snapshot.admin,
+      this.cachedSnapshotFingerprint = fingerprint({
+        authority: this.admin.authorityFingerprint,
+        admin: this.admin.fingerprint,
         reports: snapshot.reports,
         trustedMutes: snapshot.trustedMutes,
         policy: { id: policy.id, version: policy.version, layers: this.policies.layersKey },

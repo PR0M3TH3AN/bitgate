@@ -8,6 +8,7 @@ import {
   createAuthorityState,
   createEmptyAdminState,
   fingerprint,
+  hashString,
   normalizeEventId,
   normalizePubkey,
   reduceAdminState,
@@ -26,6 +27,53 @@ import { Emitter } from "./emitter.js";
  */
 
 /**
+ * Everything in the reduced lists a decision can read: the entries, who put
+ * each one there (`blockedBy`, `allowedBy` in exposed evidence) and which
+ * community list denied it (the `community-user-deny` reason), and which
+ * lists are read. A change to any of these changes the fingerprint, so the
+ * store announces it; the runtime's snapshot fingerprint is built from it.
+ *
+ * Plain JSON, not canonical JSON: `serializeAdminState` already sorts every
+ * list and fixes the key order, and on a 20,000-entry list canonical JSON's
+ * deep walk costs several times as much.
+ * @param {AdminState} state
+ * @param {string[]} read
+ */
+const adminFingerprint = (state, read) =>
+  hashString(JSON.stringify({ state: serializeAdminState(state), contributors: contributorsHash(state), read }));
+
+/**
+ * The contributor maps a decision reads (`denyContributors`,
+ * `allowContributors`, `communitySources`), hashed in their own order. Each
+ * distinct list of actors is written once and numbered, since on a long list
+ * nearly every entry has the same one; each string is prefixed with its
+ * length, so no key or id can run into the next. The maps' order is the
+ * contributions' order, which `blockedBy` and `allowedBy` show, so it belongs
+ * in the hash.
+ * @param {AdminState} state
+ */
+function contributorsHash(state) {
+  /** @type {Map<string, number>} */
+  const numbers = new Map();
+  let lists = "";
+  let text = "";
+  for (const map of [state.denyContributors, state.allowContributors, state.communitySources]) {
+    text += "|";
+    for (const [targetKey, actors] of map ?? []) {
+      const list = actors.map((actor) => `${actor.length}:${actor}`).join("");
+      let number = numbers.get(list);
+      if (number === undefined) {
+        number = numbers.size;
+        numbers.set(list, number);
+        lists += `${actors.length}#${list}`;
+      }
+      text += `${targetKey.length}:${targetKey}${number},`;
+    }
+  }
+  return hashString(`${lists}|${text}`);
+}
+
+/**
  * Roles, capabilities, contributions, and the effective merged admin state.
  */
 export class GovernanceAdminStore extends Emitter {
@@ -38,7 +86,7 @@ export class GovernanceAdminStore extends Emitter {
     /** @type {AdminState} */
     this.state = createEmptyAdminState();
     /** @type {string} */
-    this.fingerprint = fingerprint({ state: serializeAdminState(this.state), read: LIST_KINDS.map(() => "") });
+    this.fingerprint = adminFingerprint(this.state, LIST_KINDS.map(() => ""));
     /** @type {string} */
     this.authorityFingerprint = this.#computeAuthorityFingerprint();
     /**
@@ -185,10 +233,10 @@ export class GovernanceAdminStore extends Emitter {
 
   #recompute() {
     const next = reduceAdminState(this.contributions, this.authority);
-    const nextFingerprint = fingerprint({
-      state: serializeAdminState(next),
-      read: LIST_KINDS.map((kind) => this.listsRead?.get(kind) ?? ""),
-    });
+    const nextFingerprint = adminFingerprint(
+      next,
+      LIST_KINDS.map((kind) => this.listsRead?.get(kind) ?? ""),
+    );
     const nextAuthority = this.#computeAuthorityFingerprint();
 
     this.state = next;

@@ -7,6 +7,30 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: the snapshot fingerprint is built from the stores' fingerprints
+
+- **The value of `snapshotFingerprint` in the runtime's decisions changes.**
+  It now takes the operator's lists and roles as the fingerprints the admin
+  store keeps (`admin.fingerprint`, `admin.authorityFingerprint`), computed
+  once per change to them, instead of hashing the lists themselves. Nothing
+  released holds the old value. Core's `snapshotFingerprint()` is
+  unchanged, as is `createSnapshotFingerprinter()`, which the runtime no
+  longer uses.
+- With a 20,000-entry list, a list change costs 72–170 ms in all (the
+  store's change and the first decision after it), down from 115–228 ms.
+  The first decision after it takes 1–3 ms, down from 82–152 ms. A report
+  costs what it did after the previous change: a few milliseconds.
+- **Fixed:** the admin store's fingerprint covered the entries but not who
+  contributed them, so a second admin denying or allowing an account already
+  on a list announced no change. Decisions then kept stale `blockedBy` and
+  `allowedBy` (in exposed evidence) and a stale `community-user-deny`
+  source. Effects were never affected, as the entries themselves were
+  covered. The fingerprint now covers the contributor maps the evaluator
+  reads, hashed in their own order, which those fields show.
+- The admin store's fingerprint is plain JSON of `serializeAdminState`
+  (already sorted) rather than canonical JSON, which costs a fraction on a
+  long list. Its value changes too.
+
 ### Changed: cached decisions share their common parts
 
 - Most decisions in a feed say the same thing on each axis ("allow",
