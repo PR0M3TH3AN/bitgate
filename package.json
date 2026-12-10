@@ -15,6 +15,7 @@
     "check:references": "node scripts/verify-no-reference-imports.mjs",
     "check:consumer": "node scripts/check-consumer.mjs",
     "check:browser": "node scripts/check-browser.mjs",
+    "build:release": "node scripts/build-release.mjs",
     "check:types": "tsc -p tsconfig.check.json --noEmit && tsc -p packages/widget/tsconfig.check.json --noEmit && node scripts/check-types-read-sources.mjs",
     "build:widget": "node packages/widget/build.mjs",
     "build:standalone": "node packages/standalone/build.mjs",

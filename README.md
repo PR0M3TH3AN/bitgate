@@ -432,7 +432,11 @@ npm test              # unit + conformance
 npm run build         # .d.ts for every package + the widget bundle
 npm run check:consumer  # after a build: install the packed packages into a clean project and use them
 npm run check:browser   # after a build: load both bitgate.js files in headless Chrome from plain HTML
+npm run build:release   # pack both bitgate.js files for download, the same bytes for the same commit
 ```
+
+Releases are drafted by `.github/workflows/release.yml` when a version tag is
+pushed, and published by a person: see [docs/releasing.md](docs/releasing.md).
 
 The widget bundle is **not** committed. Build it from source and self-host the
 result — a moderation widget is exactly the kind of artifact where reading the

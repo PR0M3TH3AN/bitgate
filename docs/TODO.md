@@ -23,8 +23,11 @@ holds BitGate's side of them.
     - [x] Require no npm at runtime.
     - [x] Require no runtime dependencies.
     - [x] Work directly from vanilla HTML (`examples/dropin.html`, the site).
-- [ ] Publish predictable downloadable release artifacts. There are no
-      releases yet; consumers vendor a pinned commit (BitUnlock does).
+- [x] Publish predictable downloadable release artifacts: a version tag
+      drafts a GitHub Release with both bundles packed reproducibly and
+      `SHA256SUMS` (`docs/releasing.md`, 2026-12-10). There is no release yet:
+      the first tag is the owner's call. Until then consumers vendor a pinned
+      commit (BitUnlock does).
 - [ ] Provide both an ES module and an npm package. The ES modules exist;
       nothing is published to npm.
 - [x] Verify the standalone build works from ordinary static HTTPS hosts and
@@ -463,8 +466,8 @@ served from.
   decided it, and BitGate is MIT from that date; see `docs/license-and-provenance.md`.
   This cleared BitPortal's block on vendoring BitGate (Phase 3b).
 - A released `bitgate.js` with an integrity manifest (Priority 1). The
-  manifest is done (`dist/bitgate.json`, 2026-12-10); the standalone bundle
-  is still not published anywhere a consumer can pin.
+  manifest and the release build are done (`dist/bitgate.json`,
+  `docs/releasing.md`, 2026-12-10); the first release waits for the owner.
 - **[DONE 2026-12-09]** The shared BitViewer v1 context, including
   `setViewer(viewer)` (Priority 3; BitBlocks convention D10), so BitPortal can
   pass one viewer to BitGate and BitFeed.
@@ -532,11 +535,10 @@ NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 
 ## Housekeeping
 
-- [ ] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
-  `VERSION`). Its lockfile part is already on `main`. Both other parts are
-  rebuilt fresh: version and integrity metadata, and the `--bitgate-*` theme
-  tokens (2026-12-10). Left: close PR 1 with links to both, which is the
-  orchestrator's or the owner's step.
+- [x] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
+  `VERSION`). Its lockfile part was already on `main`; the other two were
+  rebuilt fresh as PRs 61 and 63, and PR 1 was closed linking them
+  (2026-12-10).
 - [x] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
   the repository root into `docs/`, or retire it now that `docs/checkpoints.md`
   records what was built: moved to `docs/history/extraction-plan.md`, marked as

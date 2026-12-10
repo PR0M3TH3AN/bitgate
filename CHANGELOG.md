@@ -7,6 +7,17 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: downloadable release files
+
+- `npm run build:release` packs each browser bundle with its map and
+  `bitgate.json` into `bitgate-widget-<version>.tar.gz` and
+  `bitgate-standalone-<version>.tar.gz`, plus `SHA256SUMS`. The same commit
+  gives the same bytes: fixed archive metadata and a fixed gzip header.
+- Pushing a `vX.Y.Z` tag runs the whole gate and attaches those files to a
+  draft GitHub Release (`.github/workflows/release.yml`). A person publishes
+  it. Nothing goes to npm.
+- `docs/releasing.md`: what a release holds, how to check one, how one is made.
+
 ### Added: `--bitgate-*` theme tokens for the elements
 
 - `--bitgate-fg`, `-muted`, `-border`, `-surface`, `-warn`, `-danger` and
