@@ -672,6 +672,23 @@ so that a later addition doesn't refuse the document for older readers.
 **What a policy is not.** It does not pin itself by hash, expire, or name
 other policies.
 
+**Expiry, revocation, caching and offline.**
+- **Expiry: none.** A policy stays in force until a newer copy replaces it.
+  There is no `expiresAt`.
+- **Revocation is replacement.** To change the policy, the root publishes a
+  newer copy. To hand a surface back to the application's own profile, the
+  root leaves that profile out of its policy (see "Layering"). Deletion
+  requests (NIP-09, kind 5) are not read: a policy never disappears without a
+  replacement.
+- **Cached with the lists.** A reader that saves the operator's lists saves
+  the root's policy with them, along with which copy it was (`created_at` and
+  `id`), so a newest copy that couldn't be read keeps an older one out across
+  reloads too.
+- **Offline.** With relays down, the saved policy applies at any age, as the
+  saved lists do. A saved policy is taken only from the deployment's own root,
+  and is checked as a fresh document would be: one that isn't a valid policy
+  is ignored. A newer copy from a load replaces it.
+
 **Layering.** A reader may hold more than one policy: one the application
 pins, the root's, and the application's default. For each profile, the first
 of those three that has it decides, and its profile is taken whole, never

@@ -115,6 +115,9 @@ cache first.
   `rejectedUnauthorized`, and `rejectedUnverified` all indicate posture.
 - Rotating the root invalidates cached state by design — the storage key is
   namespaced by root identity.
+- The root's policy is cached with its lists. On restore it is taken only for
+  the configured root and is checked as a fresh document would be; a cached
+  policy that fails the check is ignored, not repaired.
 - Serve the widget from your own origin, built from source you have read.
 
 ## Reporting a vulnerability

@@ -211,7 +211,8 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   reason is `lists-unread` (category `allow-list`), not `allowlist-miss`. It
   stays closed either way.
 - **Relays down, saved copy in hand:** the saved lists apply and nothing waits,
-  however old the copy is. `explain` says `stale: true`, and `asOf` (unix
+  however old the copy is. The root's policy is saved with them, so an
+  offline visit decides with the operator's rules too. `explain` says `stale: true`, and `asOf` (unix
   seconds) says when the copy was saved, for as long as no load has replaced
   it this session. A known-empty answer is saved too, so the next load is
   instant. A copy saved before this release records nothing as read, so it

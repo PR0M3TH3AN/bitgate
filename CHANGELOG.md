@@ -7,6 +7,19 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: the root's policy is saved with its lists
+
+- `persist()` saves the root's policy with the operator's lists, along with
+  which copy it was; `hydrate()` restores it at any age. An offline visit now
+  decides with the operator's rules as well as the operator's lists, instead
+  of the application's default.
+- Only the configured root's copy is restored, it is checked as a fresh
+  document would be, and it never replaces a newer copy already seen. A newer
+  copy from a load replaces it.
+- Documented: a policy has no expiry, and revocation is replacement (deletion
+  requests are not read). `docs/governance-lists.md`, "Expiry, revocation,
+  caching and offline".
+
 ### Changed: policies layer per profile
 
 - A runtime's three policies (pinned with `setLocalPolicy`, the root's, and

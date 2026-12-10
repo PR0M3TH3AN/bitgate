@@ -148,7 +148,10 @@ holds BitGate's side of them.
 - [x] Make policy evaluation deterministic and testable for the same input,
       policy set, and evaluation time (`docs/checkpoints.md`, checkpoint 2;
       the conformance suite).
-- [ ] Document policy expiry, revocation, cache behavior, and offline behavior.
+- [x] Document policy expiry, revocation, cache behavior, and offline behavior:
+      no expiry, revocation by replacement (NIP-09 not read), and the root's
+      policy saved with its lists and restored offline at any age
+      (`docs/governance-lists.md`; the orchestrator, 2026-12-10).
 
 ## Priority 5 — Explainability
 
@@ -172,14 +175,15 @@ holds BitGate's side of them.
       action; do not imply that a signal is proof when it is only a heuristic.
       A reason names what was seen (`trusted-report`, with its category, count,
       threshold and source); the action is the axis effect.
-- [ ] Define stable explanation behavior for conflicting signals, unavailable
+- [x] Define stable explanation behavior for conflicting signals, unavailable
       evidence, expired policies, and fail-open/fail-closed choices. Settled:
       conflicting signals (`causes`, `softened`, `notes`, and a block that did
       not apply to a protected person) and unavailable evidence (`stale`).
       Fail-open/fail-closed is settled too: a held item explains as
       `lists-unread` ("the operator's block list hasn't been read yet"), and
-      the veil says "Waiting…" or "Couldn't reach…". Expired policies are not
-      settled.
+      the veil says "Waiting…" or "Couldn't reach…". Expired policies:
+      policies don't expire (`docs/governance-lists.md`), so there is
+      nothing to explain.
 
 ## Priority 6 — Documentation
 
@@ -218,8 +222,9 @@ Open:
       Precedence across policies: `packages/runtime/test/policy-layers.test.js`.
 - [ ] Add tests for signed policy verification, malformed policies, unknown
       schema versions, expired policies, and ambiguous evidence. Refused and
-      malformed root policies are tested (`packages/runtime/test/runtime.test.js`);
-      expiry is not.
+      malformed root policies are tested (`packages/runtime/test/runtime.test.js`,
+      `tests/vectors/policies.test.js`, `packages/runtime/test/saved-policy.test.js`);
+      policies don't expire, so there is no expiry to test.
 - [ ] Add browser integration tests for the standalone `bitgate.js` artifact
       from vanilla HTML. The widget is tested under happy-dom; the standalone
       file only from Node.
