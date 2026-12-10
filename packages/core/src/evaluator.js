@@ -411,6 +411,18 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   //    either way an allow never lifts a denial applied above.
   const authorAllowed = authors.some((pubkey) => snapshot.admin.userAllow.has(`user:${pubkey}`));
   const allowed = authorAllowed || (target.type !== "user" && isAllowed(target, snapshot.admin));
+
+  // Lists that disagree: a block and an allow both reach this target. The
+  // block stands; a note says an allow list was overruled, and evidence names
+  // whose lists are on each side (redacted unless the profile exposes it).
+  if (allowed && decision.reasons.some((reason) => ADMIN_DENY_REASONS.has(reason.id))) {
+    decision.reasons = dedupeReasons([...decision.reasons, createReason("allow-overruled")]);
+    const keys = [key, ...authors.map((pubkey) => `user:${pubkey}`)];
+    /** @param {Map<string, string[]> | undefined} map */
+    const actorsOn = (map) => [...new Set(keys.flatMap((entry) => map?.get(entry) ?? []))];
+    evidence.blockedBy = actorsOn(snapshot.admin.denyContributors);
+    evidence.allowedBy = actorsOn(snapshot.admin.allowContributors);
+  }
   const waitingOn = heldFor(target, authors, snapshot.unread, {
     allowed,
     isProtected,

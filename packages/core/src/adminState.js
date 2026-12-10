@@ -23,6 +23,7 @@ import { hasCapability, isProtectedActor } from "./authority.js";
  * @property {GovernanceTarget[]} targets
  * @property {number} [createdAt] - Unix seconds; used for replaceable selection
  * @property {string} [source] - Opaque origin marker (e.g. a community list id)
+ * @property {string} [eventId] - The id of the event this list came from, when it came from one; breaks a tie between same-second copies
  */
 
 /**
@@ -35,6 +36,8 @@ import { hasCapability, isProtectedActor } from "./authority.js";
  * @property {Set<string>} [addressAllow] - Address keys explicitly allowed (absent in snapshots built before it existed)
  * @property {Set<string>} trustSeeds - Pubkeys seeding the trust graph
  * @property {Map<string, string[]>} contributors - Target key to contributing actor pubkeys
+ * @property {Map<string, string[]>} [denyContributors] - Target key to the actors whose lists deny it (absent in snapshots built before it existed)
+ * @property {Map<string, string[]>} [allowContributors] - Target key to the actors whose lists allow it (absent in snapshots built before it existed)
  * @property {Map<string, string[]>} communitySources - Target key to community list ids that denied it
  */
 
@@ -74,8 +77,18 @@ export function createEmptyAdminState() {
     addressAllow: new Set(),
     trustSeeds: new Set(),
     contributors: new Map(),
+    denyContributors: new Map(),
+    allowContributors: new Map(),
     communitySources: new Map(),
   };
+}
+
+/** @param {Map<string, string[]> | undefined} map @param {string} key @param {string} actor */
+function addActor(map, key, actor) {
+  if (!map) return;
+  const actors = map.get(key) ?? [];
+  if (!actors.includes(actor)) actors.push(actor);
+  map.set(key, actors);
 }
 
 /**
@@ -159,6 +172,11 @@ export function reduceAdminState(contributions, authority) {
           existing.push(contribution.actor);
         }
         state.contributors.set(key, existing);
+        addActor(
+          contribution.kind.endsWith("-allow") ? state.allowContributors : state.denyContributors,
+          key,
+          contribution.actor,
+        );
 
         // Only contributions carrying a source marker are community-curated.
         // A moderator acting directly is an administrative denial, not a
@@ -189,6 +207,7 @@ export function protectActors(state, authority) {
     const key = `user:${pubkey}`;
     state.userDeny.delete(key);
     state.contributors.delete(key);
+    state.denyContributors?.delete(key);
     state.communitySources.delete(key);
   }
   return state;
@@ -218,6 +237,9 @@ export function mergeCommunitySource(state, contribution, authority) {
       }
     }
     state.contributors.set(key, contributors);
+    for (const actor of merged.denyContributors?.get(key) ?? []) {
+      addActor(state.denyContributors, key, actor);
+    }
 
     const sources = state.communitySources.get(key) ?? [];
     for (const source of merged.communitySources.get(key) ?? []) {

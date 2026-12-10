@@ -21,7 +21,8 @@
  *   | "protected-target"
  *   | "surface-policy-bypass"
  *   | "policy-disabled"
- *   | "lists-unread"} ReasonId
+ *   | "lists-unread"
+ *   | "allow-overruled"} ReasonId
  */
 
 /**
@@ -45,6 +46,7 @@ export const REASON_IDS = Object.freeze([
   "surface-policy-bypass",
   "policy-disabled",
   "lists-unread",
+  "allow-overruled",
 ]);
 
 const REASON_ID_SET = new Set(REASON_IDS);

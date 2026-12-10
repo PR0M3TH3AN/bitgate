@@ -81,6 +81,7 @@ export const EXPLANATION_WORDS = Object.freeze({
     "trusted-mute-threshold": "{count} {people} you trust muted this person[ ({category})]",
     "allowlist-miss": "only listed people are shown here",
     "protected-target": "this person is protected here, so a block does not apply",
+    "allow-overruled": "an allow list also names it, and the block wins",
     "surface-policy-bypass": "this page blurs rather than hides",
     "policy-disabled": "moderation is off here",
     "lists-unread": "the operator's {category} hasn't been read yet",
@@ -88,6 +89,8 @@ export const EXPLANATION_WORDS = Object.freeze({
 });
 
 const SOFTENING = new Set(["viewer-override", "surface-policy-bypass"]);
+// Notes said in the one-line text as well, because they change how the cause reads.
+const SPOKEN_NOTES = new Set(["allow-overruled"]);
 const NEUTRAL = /** @type {const} */ ({ visibility: "allow", ranking: "normal", interaction: "allow", transaction: "allow" });
 
 /**
@@ -171,6 +174,8 @@ export function explain(decision, options = {}) {
   let text = governed ? effectWords[effect] ?? effect : ungovernedWords[axis] ?? effectWords[effect] ?? effect;
   if (causes.length) text += ` because ${causes.map((reason) => reason.text).join("; ")}`;
   if (softened.length) text += `; ${softened.map((reason) => reason.text).join("; ")}`;
+  const spoken = causes.length ? notes.filter((reason) => SPOKEN_NOTES.has(reason.id)) : [];
+  if (spoken.length) text += `; ${spoken.map((reason) => reason.text).join("; ")}`;
 
   return Object.freeze({
     action,

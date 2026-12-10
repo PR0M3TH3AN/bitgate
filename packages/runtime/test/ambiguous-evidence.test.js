@@ -1,5 +1,5 @@
 // Ambiguous evidence: signed signals about one target that disagree, or that
-// arrive more than once. Each case pins what BitGate does today.
+// arrive more than once (the orchestrator's definition, 2026-12-10).
 
 import { describe, expect, it } from "vitest";
 
@@ -7,7 +7,7 @@ import { createPolicyDefinition, explain } from "@bitgate/core";
 import { encodeContribution, encodeReport } from "@bitgate/nostr";
 
 import { createBitGate } from "../src/runtime.js";
-import { createMemoryTransport } from "../src/interfaces.js";
+import { createMemoryStorage, createMemoryTransport } from "../src/interfaces.js";
 
 const ROOT = "a1".repeat(32);
 const MODERATOR = "b2".repeat(32);
@@ -26,6 +26,13 @@ const POLICY = createPolicyDefinition({
       reports: { spam: { warn: 1, restrict: 2 } },
       mutes: {},
     },
+    audit: {
+      name: "audit",
+      administrativeDeny: { visibility: "hide", interaction: "deny" },
+      exposeEvidence: true,
+      reports: {},
+      mutes: {},
+    },
   },
 });
 
@@ -33,13 +40,14 @@ const POLICY = createPolicyDefinition({
 const signed = (template, pubkey, createdAt, id) => ({ ...template, id, pubkey, created_at: createdAt, sig: GOOD_SIG });
 const hexId = (/** @type {number} */ n) => n.toString(16).padStart(64, "0");
 
-/** @param {any[]} [events] */
-const make = (events = []) =>
+/** @param {any[]} [events] @param {any} [storage] */
+const make = (events = [], storage = undefined) =>
   createBitGate({
     applicationId: "app",
     namespace: "app",
     root: ROOT,
     transport: createMemoryTransport(events),
+    storage,
     policy: POLICY,
     now: () => NOW,
     verifySignature: (event) => event.sig === GOOD_SIG,
@@ -56,21 +64,53 @@ describe("ambiguous evidence", () => {
       return runtime;
     };
 
-    it("one blocks and one allows: the block wins", () => {
-      const runtime = setup();
+    /** @param {any} runtime */
+    const blockAndAllow = (runtime) => {
       runtime.admin.upsertContribution({ actor: MODERATOR, kind: "user-deny", targets: [{ type: "user", pubkey: TARGET }], createdAt: NOW });
       runtime.admin.upsertContribution({ actor: ROOT, kind: "user-allow", targets: [{ type: "user", pubkey: TARGET }], createdAt: NOW });
+    };
+
+    it("one blocks and one allows: the block wins, and explain() names both", () => {
+      const runtime = setup();
+      blockAndAllow(runtime);
       const decision = runtime.evaluate({ item: TARGET });
       expect(decision.visibility.effect).toBe("hide");
       expect(decision.evidence?.userAllowed).toBe(true);
-      expect(explain(decision).causes.map((reason) => reason.id)).toEqual(["admin-user-deny"]);
+      const why = explain(decision);
+      expect(why.causes.map((reason) => reason.id)).toEqual(["admin-user-deny"]);
+      expect(why.notes.map((reason) => reason.id)).toContain("allow-overruled");
+      expect(why.text).toBe(
+        "Hidden because the operator blocked this person; an allow list also names it, and the block wins.",
+      );
     });
 
-    it("one blocks and one is silent: the block wins", () => {
+    it("whose lists they are is named only where the profile exposes evidence", () => {
+      const runtime = setup();
+      blockAndAllow(runtime);
+      const hidden = runtime.evaluate({ item: TARGET });
+      expect(hidden.evidence?.blockedBy).toEqual([]);
+      expect(hidden.evidence?.allowedBy).toEqual([]);
+      const exposed = runtime.evaluate({ item: TARGET, profile: "audit" });
+      expect(exposed.evidence?.blockedBy).toEqual([MODERATOR]);
+      expect(exposed.evidence?.allowedBy).toEqual([ROOT]);
+    });
+
+    it("one blocks and one is silent: the block wins, with no note", () => {
       const runtime = setup();
       runtime.admin.upsertContribution({ actor: MODERATOR, kind: "user-deny", targets: [{ type: "user", pubkey: TARGET }], createdAt: NOW });
       runtime.admin.upsertContribution({ actor: ROOT, kind: "user-deny", targets: [], createdAt: NOW });
-      expect(runtime.evaluate({ item: TARGET }).visibility.effect).toBe("hide");
+      const decision = runtime.evaluate({ item: TARGET });
+      expect(decision.visibility.effect).toBe("hide");
+      expect(decision.reasons.map((reason) => reason.id)).not.toContain("allow-overruled");
+      expect(decision.evidence?.blockedBy).toBeUndefined();
+    });
+
+    it("an allow with no block adds nothing", () => {
+      const runtime = setup();
+      runtime.admin.upsertContribution({ actor: ROOT, kind: "user-allow", targets: [{ type: "user", pubkey: TARGET }], createdAt: NOW });
+      const decision = runtime.evaluate({ item: TARGET });
+      expect(decision.visibility.effect).toBe("allow");
+      expect(decision.reasons).toEqual([]);
     });
   });
 
@@ -109,6 +149,35 @@ describe("ambiguous evidence", () => {
         await runtime.loadAdministrativeState({ hydrateFirst: false, persistAfter: false });
         expect(runtime.evaluate({ item: TARGET }).visibility.effect).toBe("hide");
       }
+    });
+
+    it("so does the live path, whatever order the copies arrive in", () => {
+      for (const order of [[lower, higher], [higher, lower]]) {
+        const runtime = make();
+        for (const event of order) runtime.ingestEvent(event);
+        expect(runtime.evaluate({ item: TARGET }).visibility.effect).toBe("hide");
+      }
+    });
+
+    it("a live copy arriving after a load, or after a reload from a saved copy, doesn't undo it", async () => {
+      const storage = createMemoryStorage();
+      const loaded = make([lower], storage);
+      await loaded.loadAdministrativeState({ hydrateFirst: false });
+      loaded.ingestEvent(higher);
+      expect(loaded.evaluate({ item: TARGET }).visibility.effect).toBe("hide");
+      loaded.destroy();
+
+      const reloaded = make([], storage);
+      await reloaded.hydrate();
+      reloaded.ingestEvent(higher);
+      expect(reloaded.evaluate({ item: TARGET }).visibility.effect).toBe("hide");
+    });
+
+    it("a newer copy still replaces it", () => {
+      const runtime = make();
+      runtime.ingestEvent(lower);
+      runtime.ingestEvent(signed(empty, ROOT, NOW - 30, hexId(9)));
+      expect(runtime.evaluate({ item: TARGET }).visibility.effect).toBe("allow");
     });
   });
 

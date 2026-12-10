@@ -7,6 +7,23 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: when lists disagree, explain() says so
+
+- New reason `allow-overruled`: a note on a decision where a block and an
+  allow both reach the target. The block still wins. `explain().text` adds
+  "an allow list also names it, and the block wins", and `<bitgate-status>`
+  lists it. The veil's own line is unchanged (it shows the block).
+- Evidence gains `blockedBy` and `allowedBy` (the actors whose lists are on
+  each side), present only in that case and empty unless the profile sets
+  `exposeEvidence`.
+
+### Changed: same-second copies of a list tie to the lowest id on live events too
+
+- A load already took the lowest id. Live events (`ingestEvent`) now do too,
+  instead of keeping whichever copy arrived last: each list carries the
+  `eventId` it came from, saved copies included. Only an operator publishing
+  two different copies of one list in the same second sees a difference.
+
 ### Tests: ambiguous evidence
 
 - `packages/runtime/test/ambiguous-evidence.test.js` pins what happens when

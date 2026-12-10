@@ -418,12 +418,21 @@ that arrive more than once. What BitGate does
 
 - **Two lists disagree.** One honoured list blocks and another allows, or
   says nothing: the block wins. An allow never lifts a block. The block is the
-  cause in `explain()`, and `evidence.userAllowed` is true.
+  cause in `explain()`. When an allow list also names the target, the
+  decision carries the note `allow-overruled`, and `explain().text` says so:
+  "Hidden because the operator blocked this person; an allow list also names
+  it, and the block wins." `evidence.blockedBy` and `evidence.allowedBy` name
+  whose lists are on each side, on a profile with `exposeEvidence`; elsewhere
+  they're empty.
 - **One report through two relays** counts once. A report is one entry per
   target, reporter and category, so the same reporter publishing it again
   counts once too.
-- **Two copies of one list with the same `created_at`.** A load takes the copy
-  with the lowest id, as NIP-01 says, whatever order the relays answer in.
+- **Two copies of one list with the same `created_at`.** The copy with the
+  lowest id wins, as NIP-01 says: on a load whatever order the relays answer
+  in, and on live events (`ingestEvent`) whatever order they arrive in. Each
+  list keeps the id of the event it came from (`eventId`), saved copies too,
+  so a later copy from the same second never undoes it. A newer copy still
+  replaces it.
 - **A report about an id that no longer resolves** stands on the id alone:
   an event target needs no author for its reports to count.
 

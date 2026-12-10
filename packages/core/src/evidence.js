@@ -29,6 +29,8 @@
  * @property {boolean} userAllowed
  * @property {boolean} protectedTarget
  * @property {EvidenceThresholds} thresholds
+ * @property {string[]} [blockedBy] - When a block overruled an allow: the actors whose lists block (empty unless the profile sets `exposeEvidence`)
+ * @property {string[]} [allowedBy] - When a block overruled an allow: the actors whose lists allow (empty unless the profile sets `exposeEvidence`)
  */
 
 /**
@@ -86,6 +88,8 @@ export function freezeEvidence(evidence) {
     trustedReporterPubkeys: [...evidence.trustedReporterPubkeys].sort(),
     trustedMuterPubkeys: [...evidence.trustedMuterPubkeys].sort(),
     thresholds: { ...evidence.thresholds },
+    ...(evidence.blockedBy ? { blockedBy: [...evidence.blockedBy].sort() } : {}),
+    ...(evidence.allowedBy ? { allowedBy: [...evidence.allowedBy].sort() } : {}),
   };
 }
 
@@ -108,6 +112,10 @@ export function mergeEvidence(records) {
   const reporters = new Set();
   /** @type {Set<string>} */
   const muters = new Set();
+  /** @type {Set<string> | null} */
+  let blockers = null;
+  /** @type {Set<string> | null} */
+  let allowers = null;
 
   for (const record of records ?? []) {
     if (!record) {
@@ -136,6 +144,14 @@ export function mergeEvidence(records) {
     for (const pubkey of record.trustedMuterPubkeys ?? []) {
       muters.add(pubkey);
     }
+    if (record.blockedBy) {
+      blockers ??= new Set();
+      for (const pubkey of record.blockedBy) blockers.add(pubkey);
+    }
+    if (record.allowedBy) {
+      allowers ??= new Set();
+      for (const pubkey of record.allowedBy) allowers.add(pubkey);
+    }
 
     merged.personalBlock ||= record.personalBlock === true;
     merged.personalMute ||= record.personalMute === true;
@@ -150,6 +166,8 @@ export function mergeEvidence(records) {
 
   merged.trustedReporterPubkeys = Array.from(reporters);
   merged.trustedMuterPubkeys = Array.from(muters);
+  if (blockers) merged.blockedBy = Array.from(blockers);
+  if (allowers) merged.allowedBy = Array.from(allowers);
 
   return freezeEvidence(merged);
 }
@@ -168,5 +186,7 @@ export function redactEvidence(evidence) {
     ...freezeEvidence(evidence),
     trustedReporterPubkeys: [],
     trustedMuterPubkeys: [],
+    ...(evidence.blockedBy ? { blockedBy: [] } : {}),
+    ...(evidence.allowedBy ? { allowedBy: [] } : {}),
   };
 }

@@ -571,7 +571,9 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
-        this.admin.upsertContribution(contribution);
+        // The event id rides along so two same-second copies of one list
+        // resolve the same way however they arrive: to the lowest id.
+        this.admin.upsertContribution({ ...contribution, eventId: event.id });
         this.#markRootListRead(event, contribution.kind);
         return true;
       }
@@ -583,7 +585,9 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
-        this.admin.upsertContribution(contribution);
+        // The event id rides along so two same-second copies of one list
+        // resolve the same way however they arrive: to the lowest id.
+        this.admin.upsertContribution({ ...contribution, eventId: event.id });
         this.#markRootListRead(event, contribution.kind);
         return true;
       }

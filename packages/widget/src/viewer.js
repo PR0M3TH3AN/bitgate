@@ -42,6 +42,7 @@ export const DEFAULT_REASON_TEXT = {
   "trusted-mute-threshold": "Muted by enough people you follow",
   "allowlist-miss": "This account is not approved here",
   "protected-target": "This account cannot be restricted",
+  "allow-overruled": "Also on an allow list; the block applies",
   "surface-policy-bypass": "Shown here despite restrictions",
   "policy-disabled": "Moderation is off for this view",
   "lists-unread": "Waiting for the operator's block list",
