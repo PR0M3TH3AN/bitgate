@@ -4,7 +4,7 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "The bitgate command: an operator keeps the portal's signed allow and block lists",
+  "description": "The bitgate command: an operator keeps the portal's signed allow and block lists, and anyone reads a published policy",
   "bin": {
     "bitgate": "src/bin.js"
   },
@@ -16,6 +16,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@bitgate/core": "*",
     "@bitgate/nostr": "*",
     "@bitgate/runtime": "*",
     "@bitgate/verify": "*",

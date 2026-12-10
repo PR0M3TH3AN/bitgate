@@ -113,6 +113,10 @@ out your `checkout` profile leaves yours in force; one that has its own
   profile knows (the built-in `view`, `reply`, `zap`… or its `actionAxes`) is
   decided by the default profile, after one console warning naming it.
 - A profile you name outright (`profile: "x"`) that no layer has throws.
+- To start from someone else's published policy, read it by naming its
+  publisher: `bitgate policy show --operator <npub> --namespace <name>`
+  prints it, and you copy or pin it. There's no directory of policies
+  (`docs/governance-lists.md`, "Finding a policy").
 
 What each effect means for a visitor (hide against deny, warn against
 restrict, downrank, an interaction or transaction deny), and which of them

@@ -696,6 +696,24 @@ merged field by field (ADR 0001, "Across policies"). A root policy that
 leaves out a profile the application uses leaves the application's own in
 force. BitGate pins with `runtime.policies.setLocalPolicy(policy)`.
 
+**Finding a policy: by naming who published it.** There is no directory, no
+registry and no search (decided 2026-12-10).
+- A deployment reads the policy of the root it configures, under its own
+  namespace: one author and one `d`. Nothing else is asked for.
+- To reuse someone else's policy, name them. `bitgate policy show --operator
+  <npub> --namespace <name>` reads their newest signed copy, checked as a
+  reader would, and prints it. Copy it into your own default, pin it
+  (`setLocalPolicy`), or publish it under your own root. A copy is yours from
+  then on; it doesn't follow theirs.
+- Profile names belong to each application (`feed`, `checkout`, `thread`).
+  There's no shared list of profile names, and nothing maps one app's names
+  onto another's.
+- **Why no directory.** A directory would need someone to run or curate it,
+  which is a central authority BitGate avoids everywhere else. Searching
+  relays by app would tell them which apps a reader uses. Reading one named
+  author's one document reveals no more than reading their lists already
+  does, and a policy you pin locally is never published.
+
 ## Checking signatures on the headless path
 
 Every reader that decides something takes a `verify` function and refuses to
