@@ -62,11 +62,47 @@ describe("resolveListsRead", () => {
     expect(result.unread.has("user-deny")).toBe(true);
   });
 
-  it("holds on a newest copy that failed its check, without falling back to an older one", () => {
+  it("holds on a signed newest copy that can't be parsed, without falling back to an older one", () => {
     const older = copy("user-deny", [], { createdAt: NOW - 100 });
     const newer = copy("user-deny", [], { createdAt: NOW });
-    const result = read([older, newer], { relaysAnswered: 2, isVerified: (/** @type {any} */ event) => event !== newer });
+    // Its scope tag contradicts its d: signed by the operator, but no list.
+    newer.tags = newer.tags.map((tag) => (tag[0] === "scope" ? ["scope", "user-allow"] : tag));
+    const result = read([older, newer], { relaysAnswered: 2 });
     expect(status(result, "user-deny")).toBe("unreadable");
+  });
+});
+
+describe("a copy the operator didn't sign isn't a copy", () => {
+  /** @param {any[]} forged */
+  const signedBut = (forged) => (/** @type {any} */ event) => !forged.includes(event);
+
+  it("a forged copy newer than the real list: the real list reads ok", () => {
+    const real = copy("user-deny", [{ type: "user", pubkey: OTHER }], { createdAt: NOW - 100 });
+    const forged = copy("user-deny", [], { createdAt: NOW });
+    const result = read([real, forged], { relaysAnswered: 1, isVerified: signedBut([forged]) });
+    expect(status(result, "user-deny")).toBe("ok");
+    expect(result.unread.has("user-deny")).toBe(false);
+  });
+
+  it("a forged copy dated ahead is ignored", () => {
+    const real = copy("user-deny");
+    const forged = copy("user-deny", [], { createdAt: NOW + 365 * 86_400 });
+    const result = read([real, forged], { relaysAnswered: 1, isVerified: signedBut([forged]) });
+    expect(status(result, "user-deny")).toBe("empty");
+    expect(result.lists.find((row) => row.list === "user-deny")?.futureDated).toEqual([]);
+    expect(result.unread.has("user-deny")).toBe(false);
+  });
+
+  it("only forged copies, with two relays answering: known empty", () => {
+    const forged = [copy("user-deny", [], { createdAt: NOW + 365 * 86_400 }), copy("address-deny")];
+    const result = read(forged, { relaysAnswered: 2, isVerified: signedBut(forged) });
+    expect(status(result, "user-deny")).toBe("known_empty");
+    expect(status(result, "address-deny")).toBe("known_empty");
+  });
+
+  it("only forged copies, with one relay answering: still waiting, as with none", () => {
+    const forged = [copy("user-deny")];
+    expect(status(read(forged, { relaysAnswered: 1, isVerified: signedBut(forged) }), "user-deny")).toBe("not_found");
   });
 
   it("ignores someone else's list under the same name", () => {

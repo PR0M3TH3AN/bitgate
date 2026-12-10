@@ -172,9 +172,11 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   empty. Or **known empty**: two or more relays answered and none had the
   root's copy. The console then says once: *"No block list published for
   npub1…; showing everyone. Publish one with `bitgate lists new`."* It holds
-  when no relay answered, only one did, a copy can't be read, or a copy is
-  dated more than ten minutes ahead. Someone else's list under the same name
-  reads nothing.
+  when no relay answered, only one did, a copy the root signed can't be
+  parsed, or a copy the root signed is dated more than ten minutes ahead.
+  A copy that fails the signature check isn't a copy: it is ignored, as if no
+  relay had sent it, before anything else is decided. Someone else's list
+  under the same name reads nothing.
 - **How long:** the read uses the relay time limit (8 s by default).
   `runtime.listsState` is `"waiting"` until a load ends, then `"read"`, or
   `"unreachable"` while anything is still unread. Held items stay held either
@@ -227,6 +229,9 @@ for (const line of knownEmptyNotices(read)) console.info(line);
   or `unreadable`, plus `futureDated`.
 - A real copy replaces a saved pair. A copy dated ahead holds, even over a
   saved pair.
+- A copy that fails `isVerified` is dropped first, before the newest is chosen
+  and before "dated ahead" or "unreadable": only the operator's own copies
+  count. `unreadable` means a copy the operator signed that can't be parsed.
 - `knownEmptyNotices` returns the console lines and logs nothing itself.
 
 ## 5. Wire the pipeline

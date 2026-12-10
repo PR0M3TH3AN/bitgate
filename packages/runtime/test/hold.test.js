@@ -171,11 +171,30 @@ describe("what read means", () => {
     expect(held(runtime.evaluate({ item: note }))).toBeTruthy();
   });
 
-  it("a copy that can't be read holds, even with two relays answering", async () => {
-    const { runtime } = makeRuntime({ events: [list("user-deny", [], { sig: "ff".repeat(64) })], answers: 2 });
+  it("a copy the operator signed but that can't be parsed holds, even with two relays answering", async () => {
+    const broken = list("user-deny");
+    broken.tags = broken.tags.map((tag) => (tag[0] === "scope" ? ["scope", "user-allow"] : tag));
+    const { runtime } = makeRuntime({ events: [broken], answers: 2 });
     await runtime.loadAdministrativeState();
     expect(held(runtime.evaluate({ item: STRANGER }))).toBeTruthy();
     expect(runtime.listsState).toBe("unreachable");
+  });
+
+  it("a copy that fails the signature check is ignored, even dated a year ahead", async () => {
+    const forged = list("user-deny", [], { sig: "ff".repeat(64), createdAt: NOW + 365 * 86_400 });
+    const { runtime } = makeRuntime({ events: [forged], answers: 2 });
+    await runtime.loadAdministrativeState();
+    expect(runtime.evaluate({ item: STRANGER }).visibility.effect).toBe("allow");
+    expect(runtime.listsState).toBe("read");
+  });
+
+  it("a forged copy newer than the real list leaves the real list in force", async () => {
+    const real = list("user-deny", [{ type: "user", pubkey: BLOCKED }], { createdAt: NOW - 100 });
+    const forged = list("user-deny", [], { sig: "ff".repeat(64) });
+    const { runtime } = makeRuntime({ events: [real, forged], answers: 1 });
+    await runtime.loadAdministrativeState();
+    expect(runtime.evaluate({ item: BLOCKED }).visibility.effect).toBe("hide");
+    expect(runtime.evaluate({ item: STRANGER }).visibility.effect).toBe("allow");
   });
 
   it("a copy dated more than ten minutes ahead holds", async () => {
