@@ -274,7 +274,10 @@ unchanged.
 - [x] Decide whether standalone output is generated from the canonical engine
       directly or from a separately maintained browser entry point: directly,
       `packages/standalone` bundles `@bitgate/core` and `@bitgate/nostr`.
-- [ ] Decide how browser builds expose version and integrity metadata.
+- [x] Decide how browser builds expose version and integrity metadata:
+      `VERSION` and `BUILD` exports and a banner, no `window` global, and a
+      `bitgate.json` manifest with each file's sha384, checked in a real
+      browser (integration guide, "Pinning a vendored copy"; 2026-12-10).
 
 ## On hold — BitBlocks App Kit compatibility layer
 
@@ -455,7 +458,8 @@ served from.
   decided it, and BitGate is MIT from that date; see `docs/license-and-provenance.md`.
   This cleared BitPortal's block on vendoring BitGate (Phase 3b).
 - A released `bitgate.js` with an integrity manifest (Priority 1). The
-  standalone bundle builds but is not published anywhere a consumer can pin.
+  manifest is done (`dist/bitgate.json`, 2026-12-10); the standalone bundle
+  is still not published anywhere a consumer can pin.
 - **[DONE 2026-12-09]** The shared BitViewer v1 context, including
   `setViewer(viewer)` (Priority 3; BitBlocks convention D10), so BitPortal can
   pass one viewer to BitGate and BitFeed.
@@ -524,8 +528,9 @@ NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 ## Housekeeping
 
 - [ ] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
-  `VERSION`). Its lockfile part is already on `main`; the `VERSION` part
-  belongs with "version and integrity metadata" above.
+  `VERSION`). Its lockfile part is already on `main`; the `VERSION` part is
+  rebuilt fresh (version and integrity metadata, 2026-12-10). Left: the CSS
+  tokens as their own PR, then close PR 1 linking both.
 - [x] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
   the repository root into `docs/`, or retire it now that `docs/checkpoints.md`
   records what was built: moved to `docs/history/extraction-plan.md`, marked as

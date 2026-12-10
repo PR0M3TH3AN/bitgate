@@ -9,6 +9,12 @@
  *   `<bitgate-veil>`: hidden and revealed with Show anyway, blurred, Show
  *   anyway withheld with a reason line, and held while the lists are unread.
  *
+ * Both pages load the bundles the way docs/integration-guide.md says to pin
+ * a vendored copy: an import map gives each file the sha384 from its
+ * `bitgate.json`, and the browser refuses a file that doesn't match. A copy
+ * changed by one byte is checked to be refused. Each page also checks that
+ * `VERSION` and `BUILD` are the manifest's.
+ *
  * Pages are served from 127.0.0.1 by a throwaway server; nothing reaches the
  * network. Every check runs in the page and reports back; any uncaught page
  * error fails the run.
@@ -28,6 +34,8 @@ import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
 
+import { integrityOf } from "./bundle-meta.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BUNDLES = {
   "bitgate.js": "packages/standalone/dist/bitgate.js",
@@ -43,6 +51,36 @@ if (missing.length) {
 const site = mkdtempSync(join(tmpdir(), "bitgate-browser-"));
 for (const [name, path] of Object.entries(BUNDLES)) copyFileSync(join(ROOT, path), join(site, name));
 
+// Each bundle's manifest, checked against the file before the browser sees it.
+const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+/** @type {Record<string, { version: string, build: string, integrity: string }>} */
+const PINS = {};
+for (const [name, path] of Object.entries(BUNDLES)) {
+  const manifestPath = join(ROOT, dirname(path), "bitgate.json");
+  if (!existsSync(manifestPath)) {
+    console.error(`Missing ${manifestPath}. Rebuild the bundles.`);
+    process.exit(1);
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const integrity = manifest.files?.["bitgate.js"]?.integrity;
+  const actual = integrityOf(readFileSync(join(ROOT, path)));
+  if (integrity !== actual || manifest.version !== VERSION) {
+    console.error(`${manifestPath} doesn't describe ${path} (integrity ${integrity} against ${actual}, version ${manifest.version} against ${VERSION}). Rebuild the bundles.`);
+    process.exit(1);
+  }
+  PINS[name] = { version: manifest.version, build: manifest.build, integrity };
+}
+// One byte changed, listed under the real file's hash: the browser must refuse it.
+writeFileSync(join(site, "changed.js"), readFileSync(join(ROOT, BUNDLES["bitgate.js"]), "utf8") + "\n");
+const IMPORT_MAP = `<script type="importmap">${JSON.stringify({
+  imports: {},
+  integrity: {
+    "./bitgate.js": PINS["bitgate.js"].integrity,
+    "./widget.js": PINS["widget.js"].integrity,
+    "./changed.js": PINS["bitgate.js"].integrity,
+  },
+})}</script>`;
+
 // Shared by both pages: a check list the page fills in and the runner reads.
 const HARNESS = `
   window.checks = [];
@@ -54,7 +92,7 @@ const HARNESS = `
 writeFileSync(
   join(site, "headless.html"),
   `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>headless</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>headless</title>${IMPORT_MAP}</head>
 <body>
 <script type="module">
   ${HARNESS}
@@ -81,6 +119,10 @@ writeFileSync(
   check("anyone else is shown", other.visibility.effect === "allow", other.visibility.effect);
   const why = explain(blocked, { action: "view" });
   check("explain() says why", /^Hidden because /.test(why.text), why.text);
+  check("VERSION is the manifest's", bitgate.VERSION === ${JSON.stringify(PINS["bitgate.js"].version)}, bitgate.VERSION);
+  check("BUILD is the manifest's", bitgate.BUILD === ${JSON.stringify(PINS["bitgate.js"].build)}, bitgate.BUILD);
+  const refused = await import("./changed.js").then(() => false, () => true);
+  check("a copy that doesn't match its hash is refused", refused);
   window.done = true;
 </script>
 </body></html>`,
@@ -89,7 +131,7 @@ writeFileSync(
 writeFileSync(
   join(site, "widget.html"),
   `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>widget</title></head>
+<html lang="en"><head><meta charset="utf-8"><title>widget</title>${IMPORT_MAP}</head>
 <body>
 <bitgate-veil id="hidden" profile="feed"><p class="content">hidden content</p></bitgate-veil>
 <bitgate-veil id="blurred" profile="detail"><p class="content">blurred content</p></bitgate-veil>
@@ -97,7 +139,10 @@ writeFileSync(
 <bitgate-veil id="held" profile="feed"><p class="content">held content</p></bitgate-veil>
 <script type="module">
   ${HARNESS}
-  import { createBitGate, createMemoryTransport, createPolicyDefinition, defineBitGateElements } from "./widget.js";
+  import { BUILD, VERSION, createBitGate, createMemoryTransport, createPolicyDefinition, defineBitGateElements } from "./widget.js";
+
+  check("VERSION is the manifest's", VERSION === ${JSON.stringify(PINS["widget.js"].version)}, VERSION);
+  check("BUILD is the manifest's", BUILD === ${JSON.stringify(PINS["widget.js"].build)}, BUILD);
 
   defineBitGateElements();
   for (const tag of ["bitgate-provider", "bitgate-veil", "bitgate-status", "bitgate-report"]) {

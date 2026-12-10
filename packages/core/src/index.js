@@ -4,6 +4,8 @@
 // application thresholds. Applications supply a policy definition and a
 // snapshot; the evaluator returns a decision they apply.
 
+export { VERSION, BUILD } from "./version.js";
+
 export {
   normalizePubkey,
   normalizeEventId,

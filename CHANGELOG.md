@@ -7,6 +7,21 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: version and integrity metadata for the browser bundles
+
+- `VERSION` and `BUILD` are exported from `@bitgate/core`, the widget bundle
+  and the standalone bundle. `BUILD` names the commit a bundle was built from
+  (with `-dirty` for uncommitted changes) and is `null` from source or npm.
+  Nothing is put on `window`.
+- Each bundle starts with a banner such as `BitGate 0.1.0 (abc1234)`.
+- Each build writes `dist/bitgate.json`: name, version, build, and each
+  file's size and sha384 `integrity`. Builds are reproducible: the same
+  commit gives the same hashes.
+- `npm run check:browser` loads both bundles under an import map carrying
+  those hashes, checks `VERSION` and `BUILD`, and checks that a changed copy
+  is refused.
+- Docs: "Pinning a vendored copy" in the integration guide.
+
 ### Housekeeping: the original plan moves to docs/history
 
 - `Nostr Governance Extraction and Multi-App Integration Plan.md` moves from

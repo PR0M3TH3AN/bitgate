@@ -53,6 +53,13 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
         rather than trusting a prebuilt minified blob. Copy the result onto your
         own origin — do not hot-link this site's copy.
       </div>
+      <p style="margin-top:10px">
+        The build also writes <code>bitgate.json</code> next to it: the
+        version, the commit it was built from, and a sha384 hash. Put the hash
+        in the script tag's <code>integrity</code> attribute and the browser
+        refuses a copy that has changed. See
+        <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/integration-guide.md#pinning-a-vendored-copy">Pinning a vendored copy</a>.
+      </p>
     </li>
 
     <li>

@@ -13,6 +13,11 @@ Copy `packages/widget/dist/bitgate.js` (and its `.map`) onto your own origin.
 The bundle is deliberately not committed: build it from reviewed source rather
 than trusting a prebuilt minified blob for a moderation widget.
 
+The build also writes `dist/bitgate.json`: the version, the commit it was built
+from, and each file's sha384 integrity hash. The bundle exports `VERSION` and
+`BUILD`. To pin your copy with `integrity`, see the integration guide, "Pinning
+a vendored copy".
+
 ## The one-element version
 
 ```html
