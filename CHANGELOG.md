@@ -7,6 +7,10 @@ public API changes with it.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
+The first release, built from 78803ee.
+
 ### Changed: the snapshot fingerprint is built from the stores' fingerprints
 
 - **The value of `snapshotFingerprint` in the runtime's decisions changes.**

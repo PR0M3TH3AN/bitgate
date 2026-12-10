@@ -70,6 +70,8 @@ Then pin it with the sha384 from `bitgate.json`: see the integration guide,
 1. `next` is merged to `main` (the owner's word).
 2. The version in every `package.json` is the one to release. The tests check
    they all agree (`packages/core/test/version.test.js`).
+   In `CHANGELOG.md`, the entries under `## [Unreleased]` go under
+   `## [X.Y.Z] - <date>`, with an empty `## [Unreleased]` above it.
 3. Someone the owner names pushes the tag, `vX.Y.Z` for that version, on the
    `main` commit:
 
