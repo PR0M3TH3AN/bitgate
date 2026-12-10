@@ -13,6 +13,9 @@
  * - `script-tag.html` is the page the docs promise: one script tag and the
  *   markup, with no script of its own to define anything. The elements must
  *   be defined, and the provider must start and hand its veil the runtime.
+ * - `bitlogin.html` runs `examples/bitlogin/connect.js` between a real
+ *   `<bitgate-provider>` and a stand-in `<bitlogin-auth>` with BitLogin's
+ *   public shape: a restored session, sign-out, and sign-in as someone else.
  *
  * Both pages load the bundles the way docs/integration-guide.md says to pin
  * a vendored copy: an import map gives each file the sha384 from its
@@ -46,6 +49,7 @@ const BUNDLES = {
   "bitgate.js": "packages/standalone/dist/bitgate.js",
   "widget.js": "packages/widget/dist/bitgate.js",
 };
+const EXAMPLE_FILES = { "connect.js": "examples/bitlogin/connect.js" };
 
 const missing = Object.values(BUNDLES).filter((path) => !existsSync(join(ROOT, path)));
 if (missing.length) {
@@ -55,6 +59,7 @@ if (missing.length) {
 
 const site = mkdtempSync(join(tmpdir(), "bitgate-browser-"));
 for (const [name, path] of Object.entries(BUNDLES)) copyFileSync(join(ROOT, path), join(site, name));
+for (const [name, path] of Object.entries(EXAMPLE_FILES)) copyFileSync(join(ROOT, path), join(site, name));
 
 // Each bundle's manifest, checked against the file before the browser sees it.
 const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
@@ -286,10 +291,67 @@ writeFileSync(
 </body></html>`,
 );
 
+// Written now that the server's address is known: the provider's relay is
+// this server, which refuses the socket, so nothing leaves 127.0.0.1.
+writeFileSync(
+  join(site, "bitlogin.html"),
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>bitlogin</title>${IMPORT_MAP}</head>
+<body>
+<bitlogin-auth></bitlogin-auth>
+<bitgate-provider relays="${origin.replace("http", "ws")}/relay" root="${"a1".repeat(32)}" policy="social" trust="manual"></bitgate-provider>
+<script type="module">
+  ${HARNESS}
+  import { defineBitGateElements } from "./widget.js";
+  import { connectBitLogin } from "./connect.js";
+
+  const ALICE = "c3".repeat(32);
+  const BOB = "e5".repeat(32);
+  // BitLogin's public shape, nothing more: the four signing methods and the two events.
+  class StandIn extends HTMLElement {
+    pubkey = ALICE;
+    signed = 0;
+    async getPublicKey() { return this.pubkey; }
+    async signEvent(event) { this.signed += 1; return { ...event, pubkey: this.pubkey }; }
+    async nip44Encrypt(peer, text) { return text; }
+    async nip44Decrypt(peer, payload) { return payload; }
+  }
+  customElements.define("bitlogin-auth", StandIn);
+  defineBitGateElements();
+
+  const auth = document.querySelector("bitlogin-auth");
+  const provider = document.querySelector("bitgate-provider");
+  const seen = [];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  // As window.bitlogin reports a session restored before the page's script ran.
+  connectBitLogin(auth, provider, { onViewer: (pubkey) => seen.push(pubkey), session: { activeSession: () => ({ publicKey: ALICE }) } });
+  await provider.ready;
+  await settle();
+  check("a restored session becomes BitGate's viewer", provider.runtime.viewerPubkey === ALICE, provider.runtime.viewerPubkey);
+  const signed = await provider.runtime.signer.signEvent({ kind: 1984, tags: [], content: "" });
+  check("and BitGate signs through the element", signed.pubkey === ALICE && auth.signed === 1, JSON.stringify(signed));
+
+  auth.dispatchEvent(new CustomEvent("bitlogin-logout"));
+  await settle();
+  check("sign-out leaves nobody", provider.runtime.viewerPubkey === "", provider.runtime.viewerPubkey);
+  const refused = await provider.runtime.signer.signEvent({ kind: 1984, tags: [], content: "" }).then(() => false, () => true);
+  check("and nothing is signed for them", refused && auth.signed === 1);
+
+  auth.pubkey = BOB;
+  auth.dispatchEvent(new CustomEvent("bitlogin-login", { detail: { publicKey: BOB, method: "nip07" } }));
+  await settle();
+  check("signing in as someone else switches the viewer", provider.runtime.viewerPubkey === BOB, provider.runtime.viewerPubkey);
+  check("onViewer saw each change", JSON.stringify(seen) === JSON.stringify([ALICE, null, BOB]), JSON.stringify(seen));
+  window.done = true;
+</script>
+</body></html>`,
+);
+
 const browser = await chromium.launch(process.env.BITGATE_BROWSER === "chromium" ? {} : { channel: "chrome" });
 let failed = 0;
 try {
-  for (const page of ["headless.html", "widget.html", "script-tag.html"]) {
+  for (const page of ["headless.html", "widget.html", "script-tag.html", "bitlogin.html"]) {
     const tab = await browser.newPage();
     /** @type {string[]} */
     const errors = [];

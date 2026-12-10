@@ -63,6 +63,10 @@ await provider.ready;
 await provider.useSigner(window.nostr);
 ```
 
+For sign-in, restored sessions and sign-out together, see
+[`examples/bitlogin`](../../examples/bitlogin): its `connect.js` keeps the
+provider in step with `<bitlogin-auth>`.
+
 Await `ready` rather than listening for `bitgate:ready` — the event fires during
 element upgrade, which is before a script that runs after parsing could attach a
 listener.

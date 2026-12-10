@@ -152,6 +152,9 @@ await provider.ready;
 await provider.useSigner(window.nostr);   // BitLogin's NIP-07 provider
 ```
 
+[`examples/bitlogin`](examples/bitlogin) is the whole page: sign-in, a session
+restored on reload, and sign-out, through the `<bitlogin-auth>` element itself.
+
 Policy presets: `social`, `commerce`, `admin-only`, and `allowlist` (only
 allowlisted publishers are shown — the symmetric twin of a denylist, for
 invite-only or curated surfaces). Every number in them is a starting point —
