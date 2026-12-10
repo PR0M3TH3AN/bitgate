@@ -21,6 +21,8 @@ export {
 } from "@bitgate/runtime";
 
 export {
+  VERSION,
+  BUILD,
   SOCIAL_POLICY,
   COMMERCE_POLICY,
   ADMIN_ONLY_POLICY,

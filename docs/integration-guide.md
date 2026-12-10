@@ -469,6 +469,57 @@ Every command checks capability locally before the signer is invoked. An
 unauthorized actor cannot produce a signed mutation at all, rather than
 publishing one that quietly fails to take effect.
 
+## Pinning a vendored copy
+
+A static site copies `bitgate.js` onto its own origin (the widget's
+`packages/widget/dist/`, or the headless `packages/standalone/dist/`). Each
+build writes `bitgate.json` next to it:
+
+```json
+{
+  "name": "@bitgate/widget",
+  "version": "0.1.0",
+  "build": "abc1234",
+  "files": {
+    "bitgate.js": { "bytes": 151234, "integrity": "sha384-…" },
+    "bitgate.js.map": { "bytes": 612345, "integrity": "sha384-…" }
+  }
+}
+```
+
+- **`version`** is BitGate's version. **`build`** is the commit it was built
+  from, with `-dirty` if the tree had uncommitted changes. Building the same
+  commit gives the same bytes and the same hashes, so you can rebuild from
+  reviewed source and compare.
+- **The file says it too.** The first line is a banner like
+  `/*! BitGate 0.1.0 (abc1234) — widget — … */`, and the bundle exports
+  `VERSION` and `BUILD`: `import { VERSION, BUILD } from "/vendor/bitgate/bitgate.js"`.
+  Nothing is put on `window`. From source or npm, `BUILD` is `null`.
+- **Pin it** so the browser refuses a copy that has changed. A plain script
+  tag takes the hash directly:
+
+  ```html
+  <script type="module" src="/vendor/bitgate/bitgate.js"
+          integrity="sha384-…from bitgate.json…"></script>
+  ```
+
+  When your own modules `import` from it, give the hash in an import map
+  instead, before any module script. Then every import of that file is
+  checked:
+
+  ```html
+  <script type="importmap">
+    { "integrity": { "/vendor/bitgate/bitgate.js": "sha384-…" } }
+  </script>
+  ```
+
+  `integrity` in an import map is recent (Chrome 127 and later), so check
+  the browsers you support. A browser that doesn't know it loads the file
+  unchecked; it doesn't break. `npm run check:browser` loads both files this
+  way in Chrome and checks that a copy changed by one byte is refused.
+- **Update the hash with the file.** A new build has a new hash, and a
+  page that still lists the old one loads nothing.
+
 ## Common mistakes
 
 **Recomputing policy in your view layer.** If your renderer is comparing report

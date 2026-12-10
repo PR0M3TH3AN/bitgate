@@ -127,6 +127,10 @@ npm install && npm run build:widget   # produces packages/widget/dist/bitgate.js
 That is the whole integration. The provider builds a runtime, loads
 administrative state, and descendants find it themselves — no wiring code.
 
+The build writes `bitgate.json` next to `bitgate.js`, with its version, commit
+and sha384 hash, so you can pin your copy with `integrity`
+([Pinning a vendored copy](docs/integration-guide.md#pinning-a-vendored-copy)).
+
 **Serve the page; don't open it from disk.** `bitgate.js` is an ES module, and
 Chrome and Safari (WebKit) refuse module scripts on a `file://` page, so
 nothing loads and no element is defined. Firefox loads them from the page's
