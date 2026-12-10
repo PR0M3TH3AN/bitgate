@@ -1,3 +1,12 @@
+> **History, not current guidance.** This is the original plan BitGate was
+> extracted from, kept as written (it was
+> `Nostr Governance Extraction and Multi-App Integration Plan.md` at the
+> repository root until 2026-12-10). The repository it names,
+> `nostr-governance`, became BitGate. What was actually built is in
+> [`docs/checkpoints.md`](../checkpoints.md); what's open is in
+> [`docs/TODO.md`](../TODO.md); how to use it is in the
+> [integration guide](../integration-guide.md).
+
 # Nostr Governance Extraction and Multi-App Integration Plan
 
 **Source application:** BitVid
