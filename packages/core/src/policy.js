@@ -8,8 +8,9 @@
 // inspectable while being downranked and blocked from checkout, without
 // collapsing those states into a single "hidden" boolean.
 
-import { createReason, dedupeReasons } from "./reasons.js";
+import { createReason, dedupeReasons, reasonKey } from "./reasons.js";
 import { mergeEvidence } from "./evidence.js";
+import { normalizeActionAxes } from "./actions.js";
 
 /**
  * @typedef {import('./reasons.js').GovernanceReason} GovernanceReason
@@ -56,6 +57,14 @@ export function effectSeverity(dimension, effect) {
 }
 
 /**
+ * What a target is held to while an operator list that could hide it is
+ * unread: not shown, no replies, and no payment. Not knowing is not allowing.
+ * A profile replaces it with `unreadLists`; leaving `transaction` out opens
+ * payment while the lists are unread.
+ */
+export const UNREAD_LISTS_EFFECTS = Object.freeze({ visibility: "hide", interaction: "deny", transaction: "deny" });
+
+/**
  * Return the more severe of two effects in the same dimension.
  * @param {"ranking"|"visibility"|"interaction"|"transaction"} dimension
  * @param {string} a
@@ -97,6 +106,7 @@ export function maxEffect(dimension, a, b) {
  * @property {DimensionEffects} [administrativeDeny] - Applied on admin/community denial
  * @property {DimensionEffects} [viewerBlock] - Applied when the viewer personally blocks
  * @property {DimensionEffects} [allowlistMiss] - Applied when allowlist mode is on and the target misses
+ * @property {DimensionEffects} [unreadLists] - Applied while an operator list that could hide the target (or, in allowlist mode, admit it) is unread. Defaults to `UNREAD_LISTS_EFFECTS`
  * @property {boolean} [requireAllowlist] - Whether allowlist misses are enforced on this surface
  * @property {boolean} [allowViewerOverride] - Whether viewer overrides may soften a decision
  * @property {boolean} [exposeEvidence] - Whether the consumer may surface evidence detail
@@ -106,6 +116,7 @@ export function maxEffect(dimension, a, b) {
  * @property {Record<string, CategoryThresholds>} [reports] - Report thresholds by category ("default" applies to unlisted categories)
  * @property {Record<string, CategoryThresholds>} [mutes] - Trusted-mute thresholds by category ("default" applies to totals)
  * @property {number} [muteWindowSeconds] - Trusted mutes older than this are ignored (0 disables expiry)
+ * @property {Record<string, import('./actions.js').DecisionAxis>} [actionAxes] - Per-action override of `ACTION_AXES`
  */
 
 /**
@@ -305,6 +316,15 @@ export function normalizePolicyProfile(profile) {
     normalized.muteWindowSeconds = Math.floor(window);
   }
 
+  if (profile.unreadLists !== undefined) {
+    normalized.unreadLists = normalizeDimensionEffects(profile.unreadLists, location);
+  }
+
+  const actionAxes = normalizeActionAxes(profile.actionAxes, location);
+  if (actionAxes) {
+    normalized.actionAxes = actionAxes;
+  }
+
   if (profile.bypassHideCeiling !== undefined) {
     if (effectSeverity("visibility", profile.bypassHideCeiling) < 0) {
       throw new Error(`${location}: invalid bypassHideCeiling "${String(profile.bypassHideCeiling)}"`);
@@ -459,6 +479,35 @@ export function applyThresholds(count, thresholds) {
 }
 
 /**
+ * Deduplicate reasons, merging the effects each asked for by ladder maximum,
+ * so a reason seen twice (from two targets of one object, say) keeps the
+ * strongest effect it asked for on every axis.
+ *
+ * @param {GovernanceReason[]} reasons
+ * @returns {GovernanceReason[]}
+ */
+export function mergeReasons(reasons) {
+  /** @type {Map<string, DimensionEffects>} */
+  const merged = new Map();
+  for (const reason of reasons) {
+    if (!reason?.effects) continue;
+    const key = reasonKey(reason);
+    const into = merged.get(key) ?? {};
+    for (const [dimension, effect] of Object.entries(reason.effects)) {
+      const current = /** @type {Record<string, string>} */ (into)[dimension];
+      /** @type {Record<string, string>} */ (into)[dimension] = current
+        ? maxEffect(/** @type {any} */ (dimension), current, /** @type {string} */ (effect))
+        : /** @type {string} */ (effect);
+    }
+    merged.set(key, into);
+  }
+  return dedupeReasons(reasons).map((reason) => {
+    const effects = merged.get(reasonKey(reason));
+    return effects ? { ...reason, effects: { ...effects } } : reason;
+  });
+}
+
+/**
  * Apply dimension effects onto a decision, keeping the most severe value.
  * @param {GovernanceDecision} decision
  * @param {DimensionEffects} effects
@@ -498,7 +547,17 @@ export function applyEffects(decision, effects, reasons = []) {
   }
 
   if (reasons.length) {
-    decision.reasons = dedupeReasons([...decision.reasons, ...reasons]);
+    /** @type {DimensionEffects} */
+    const asked = {};
+    for (const dimension of /** @type {const} */ (["ranking", "visibility", "interaction", "transaction"])) {
+      if (effects[dimension]) {
+        /** @type {any} */ (asked)[dimension] = effects[dimension];
+      }
+    }
+    const tagged = Object.keys(asked).length
+      ? reasons.map((reason) => ({ ...reason, effects: { ...asked } }))
+      : reasons;
+    decision.reasons = mergeReasons([...decision.reasons, ...tagged]);
   }
 
   return decision;
@@ -560,7 +619,7 @@ export function composeDecisions(decisions) {
     composed.reasons = [...composed.reasons, ...decision.reasons];
   }
 
-  composed.reasons = dedupeReasons(composed.reasons);
+  composed.reasons = mergeReasons(composed.reasons);
 
   // Evidence is unioned rather than taken from the first decision: an object
   // governed by several targets must explain itself with everything that

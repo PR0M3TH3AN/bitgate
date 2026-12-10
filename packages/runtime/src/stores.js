@@ -8,11 +8,13 @@ import {
   createAuthorityState,
   createEmptyAdminState,
   fingerprint,
+  hashString,
+  normalizeEventId,
   normalizePubkey,
   reduceAdminState,
   serializeAdminState,
 } from "@bitgate/core";
-import { selectReplaceable, toMuteRecords } from "@bitgate/nostr";
+import { LIST_KINDS, selectReplaceable, toMuteRecords } from "@bitgate/nostr";
 
 import { Emitter } from "./emitter.js";
 
@@ -23,6 +25,53 @@ import { Emitter } from "./emitter.js";
  * @typedef {import('@bitgate/core').AdminState} AdminState
  * @typedef {import('@bitgate/nostr').NostrEvent} NostrEvent
  */
+
+/**
+ * Everything in the reduced lists a decision can read: the entries, who put
+ * each one there (`blockedBy`, `allowedBy` in exposed evidence) and which
+ * community list denied it (the `community-user-deny` reason), and which
+ * lists are read. A change to any of these changes the fingerprint, so the
+ * store announces it; the runtime's snapshot fingerprint is built from it.
+ *
+ * Plain JSON, not canonical JSON: `serializeAdminState` already sorts every
+ * list and fixes the key order, and on a 20,000-entry list canonical JSON's
+ * deep walk costs several times as much.
+ * @param {AdminState} state
+ * @param {string[]} read
+ */
+const adminFingerprint = (state, read) =>
+  hashString(JSON.stringify({ state: serializeAdminState(state), contributors: contributorsHash(state), read }));
+
+/**
+ * The contributor maps a decision reads (`denyContributors`,
+ * `allowContributors`, `communitySources`), hashed in their own order. Each
+ * distinct list of actors is written once and numbered, since on a long list
+ * nearly every entry has the same one; each string is prefixed with its
+ * length, so no key or id can run into the next. The maps' order is the
+ * contributions' order, which `blockedBy` and `allowedBy` show, so it belongs
+ * in the hash.
+ * @param {AdminState} state
+ */
+function contributorsHash(state) {
+  /** @type {Map<string, number>} */
+  const numbers = new Map();
+  let lists = "";
+  let text = "";
+  for (const map of [state.denyContributors, state.allowContributors, state.communitySources]) {
+    text += "|";
+    for (const [targetKey, actors] of map ?? []) {
+      const list = actors.map((actor) => `${actor.length}:${actor}`).join("");
+      let number = numbers.get(list);
+      if (number === undefined) {
+        number = numbers.size;
+        numbers.set(list, number);
+        lists += `${actors.length}#${list}`;
+      }
+      text += `${targetKey.length}:${targetKey}${number},`;
+    }
+  }
+  return hashString(`${lists}|${text}`);
+}
 
 /**
  * Roles, capabilities, contributions, and the effective merged admin state.
@@ -37,9 +86,56 @@ export class GovernanceAdminStore extends Emitter {
     /** @type {AdminState} */
     this.state = createEmptyAdminState();
     /** @type {string} */
-    this.fingerprint = fingerprint(serializeAdminState(this.state));
+    this.fingerprint = adminFingerprint(this.state, LIST_KINDS.map(() => ""));
     /** @type {string} */
     this.authorityFingerprint = this.#computeAuthorityFingerprint();
+    /**
+     * The operator's lists that are read, by kind: `"read"` (a copy was
+     * found), `"known-empty"` (two or more relays answered and none had one)
+     * or `"supplied"` (the application handed the state in itself).
+     * @type {Map<string, "read" | "known-empty" | "supplied">}
+     */
+    this.listsRead = new Map();
+  }
+
+  /**
+   * Mark operator lists as read.
+   * @param {Iterable<string>} kinds
+   * @param {"read" | "known-empty" | "supplied"} how
+   */
+  markListsRead(kinds, how) {
+    let changed = false;
+    for (const kind of kinds) {
+      if (!LIST_KINDS.includes(kind)) continue;
+      // A copy found outranks "known empty"; nothing turns a read list unread.
+      if (this.listsRead.get(kind) === "read" && how !== "read") continue;
+      if (this.listsRead.get(kind) !== how) {
+        this.listsRead.set(kind, how);
+        changed = true;
+      }
+    }
+    if (changed) this.#recompute();
+  }
+
+  /**
+   * Mark operator lists unread again: a copy that can't be read, or one dated
+   * ahead, turned up.
+   * @param {Iterable<string>} kinds
+   */
+  markListsUnread(kinds) {
+    let changed = false;
+    for (const kind of kinds) {
+      changed = this.listsRead.delete(kind) || changed;
+    }
+    if (changed) this.#recompute();
+  }
+
+  /**
+   * The operator's list kinds not yet read.
+   * @returns {Set<string>}
+   */
+  unreadLists() {
+    return new Set(LIST_KINDS.filter((kind) => !this.listsRead.has(kind)));
   }
 
   /**
@@ -66,10 +162,21 @@ export class GovernanceAdminStore extends Emitter {
 
   /**
    * Replace every contribution.
+   *
+   * Handing in the whole state counts as having read every operator list
+   * (`"supplied"`), unless `read` says which lists are read: a saved copy
+   * restores exactly what was read when it was saved.
+   *
    * @param {Contribution[]} contributions
+   * @param {{ read?: Iterable<[string, "read" | "known-empty" | "supplied"]> }} [options]
    */
-  setContributions(contributions) {
+  setContributions(contributions, options = {}) {
     this.contributions = Array.isArray(contributions) ? [...contributions] : [];
+    this.listsRead = new Map(
+      options.read
+        ? [...options.read].filter(([kind]) => LIST_KINDS.includes(kind))
+        : LIST_KINDS.map((kind) => [kind, "supplied"]),
+    );
     this.#recompute();
   }
 
@@ -78,7 +185,9 @@ export class GovernanceAdminStore extends Emitter {
    *
    * Replacement is by (actor, kind) because a contribution list is itself a
    * replaceable document: a moderator's newest deny list supersedes their
-   * previous one rather than accumulating with it.
+   * previous one rather than accumulating with it. Two copies with the same
+   * `createdAt` resolve to the lowest `eventId`, as NIP-01 says and as a
+   * load does, so arrival order never decides.
    *
    * @param {Contribution} contribution
    */
@@ -91,7 +200,17 @@ export class GovernanceAdminStore extends Emitter {
     );
     if (index >= 0) {
       const existing = this.contributions[index];
-      if ((existing.createdAt ?? 0) > (contribution.createdAt ?? 0)) {
+      const existingAt = existing.createdAt ?? 0;
+      const incomingAt = contribution.createdAt ?? 0;
+      if (existingAt > incomingAt) {
+        return;
+      }
+      if (
+        existingAt === incomingAt &&
+        typeof existing.eventId === "string" &&
+        typeof contribution.eventId === "string" &&
+        contribution.eventId > existing.eventId
+      ) {
         return;
       }
       this.contributions[index] = contribution;
@@ -114,7 +233,10 @@ export class GovernanceAdminStore extends Emitter {
 
   #recompute() {
     const next = reduceAdminState(this.contributions, this.authority);
-    const nextFingerprint = fingerprint(serializeAdminState(next));
+    const nextFingerprint = adminFingerprint(
+      next,
+      LIST_KINDS.map((kind) => this.listsRead?.get(kind) ?? ""),
+    );
     const nextAuthority = this.#computeAuthorityFingerprint();
 
     this.state = next;
@@ -149,6 +271,8 @@ export class TrustGraphStore extends Emitter {
     this.blocks = new Set();
     /** @type {Set<string>} */
     this.mutes = new Set();
+    /** @type {Set<string>} Event ids the viewer muted */
+    this.mutedEvents = new Set();
     this.fingerprint = this.#computeFingerprint();
   }
 
@@ -176,6 +300,20 @@ export class TrustGraphStore extends Emitter {
     this.#emitIfChanged();
   }
 
+  /** @param {Iterable<string>} ids - Event ids (hex) the viewer muted */
+  setMutedEvents(ids) {
+    /** @type {Set<string>} */
+    const normalized = new Set();
+    for (const id of ids ?? []) {
+      const hex = normalizeEventId(id);
+      if (hex) {
+        normalized.add(hex);
+      }
+    }
+    this.mutedEvents = normalized;
+    this.#emitIfChanged();
+  }
+
   /**
    * Clear viewer-specific state when the viewer changes.
    *
@@ -185,6 +323,7 @@ export class TrustGraphStore extends Emitter {
     this.contacts = new Set();
     this.blocks = new Set();
     this.mutes = new Set();
+    this.mutedEvents = new Set();
     this.#emitIfChanged();
   }
 
@@ -215,6 +354,7 @@ export class TrustGraphStore extends Emitter {
       seeds: this.seeds,
       blocks: this.blocks,
       mutes: this.mutes,
+      mutedEvents: this.mutedEvents,
     });
   }
 
@@ -472,10 +612,21 @@ export class TrustedMuteStore extends Emitter {
   }
 }
 
+/** @typedef {"pinned" | "root" | "default"} PolicyLayer */
+
 /**
- * Policy definitions, layered default → root-published → local override.
+ * Policy definitions in three layers: one the application pins
+ * (`setLocalPolicy`), the root's published one, and the application's default.
+ *
+ * Layered per profile (ADR 0001, "Across policies"): each profile in force is
+ * the first one present in pinned, then root, then default, taken whole and
+ * never merged field by field. The default profile's name, the id and the
+ * version are the top layer's.
  */
 export class PolicyStore extends Emitter {
+  /** @type {{ policy: PolicyDefinition, layers: Record<string, PolicyLayer>, key: string } | null} */
+  #composed = null;
+
   /**
    * @param {PolicyDefinition} defaultPolicy
    */
@@ -489,34 +640,80 @@ export class PolicyStore extends Emitter {
     this.localPolicy = null;
   }
 
+  #compose() {
+    if (this.#composed) return this.#composed;
+    /** @type {Array<[PolicyLayer, PolicyDefinition]>} */
+    const stack = [];
+    if (this.localPolicy) stack.push(["pinned", this.localPolicy]);
+    if (this.rootPolicy) stack.push(["root", this.rootPolicy]);
+    stack.push(["default", this.defaultPolicy]);
+
+    /** @type {Record<string, any>} */
+    const profiles = Object.create(null);
+    /** @type {Record<string, PolicyLayer>} */
+    const layers = Object.create(null);
+    for (const [layer, policy] of stack) {
+      for (const [name, profile] of Object.entries(policy.profiles ?? {})) {
+        if (!Object.hasOwn(profiles, name)) {
+          profiles[name] = profile;
+          layers[name] = layer;
+        }
+      }
+    }
+    const [topLayer, top] = stack[0];
+    // When the top layer has every profile, it is the policy as it was given.
+    const whole = Object.values(layers).every((layer) => layer === topLayer);
+    const policy = whole ? top : { ...top, profiles, defaultProfile: top.defaultProfile ?? Object.keys(top.profiles)[0] };
+    const key = stack.map(([layer, given]) => `${layer}:${given.id}@${given.version}`).join("|");
+    this.#composed = { policy, layers, key };
+    return this.#composed;
+  }
+
   /**
-   * The effective policy.
-   *
-   * A local application policy wins over a root-published one so an application
-   * can pin behavior it depends on; the root policy wins over the built-in
-   * default.
+   * The policy in force: every profile from the layer that has it first.
    * @returns {PolicyDefinition}
    */
   get policy() {
-    return this.localPolicy ?? this.rootPolicy ?? this.defaultPolicy;
+    return this.#compose().policy;
+  }
+
+  /**
+   * Which layer each profile in force came from.
+   * @returns {Readonly<Record<string, PolicyLayer>>}
+   */
+  get layers() {
+    return { ...this.#compose().layers };
+  }
+
+  /** The layers present, with each one's id and version, for fingerprints. */
+  get layersKey() {
+    return this.#compose().key;
+  }
+
+  /**
+   * The layer a profile came from, or undefined when no layer has it.
+   * @param {string | undefined} name
+   * @returns {PolicyLayer | undefined}
+   */
+  layerOf(name) {
+    const { layers } = this.#compose();
+    return name !== undefined && Object.hasOwn(layers, name) ? layers[name] : undefined;
   }
 
   /** @param {PolicyDefinition|null} policy */
   setRootPolicy(policy) {
-    const before = this.policy;
+    if (policy === this.rootPolicy) return;
     this.rootPolicy = policy;
-    if (this.policy !== before) {
-      this.emit("change", { policy: this.policy });
-    }
+    this.#composed = null;
+    this.emit("change", { policy: this.policy });
   }
 
   /** @param {PolicyDefinition|null} policy */
   setLocalPolicy(policy) {
-    const before = this.policy;
+    if (policy === this.localPolicy) return;
     this.localPolicy = policy;
-    if (this.policy !== before) {
-      this.emit("change", { policy: this.policy });
-    }
+    this.#composed = null;
+    this.emit("change", { policy: this.policy });
   }
 }
 

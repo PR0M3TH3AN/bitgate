@@ -1,7 +1,14 @@
 # BitGate
 
-Moderation and access control for Nostr apps. Decide what to show, what to
-allow, and what to sell — without writing the policy code yourself.
+A policy engine for Nostr apps. Given who is acting, on what, where, and the
+signed evidence about it, BitGate answers what is permitted: whether to show
+it, rank it lower, let people reply, or let money move. You write the policy
+as data; BitGate evaluates it and explains the answer.
+
+Moderation is one use. Others are the same engine with a different policy: a
+members-only thread (an access gate), holding tips to a reported creator (a
+transaction gate), content warnings, age or reputation gates, community rules.
+See [Not just moderation](#not-just-moderation).
 
 Pairs with [BitLogin](https://github.com/PR0M3TH3AN/bitlogin): **BitLogin
 answers "who are you." BitGate answers "what may you see, and what may you do."**
@@ -29,7 +36,9 @@ from one evaluation. Collapsing that into one boolean is what forces
 applications to reimplement policy.
 
 **Composition is ladder-maximum per dimension**, which makes it commutative and
-associative: the order decisions arrive in cannot change the result.
+associative: the order decisions arrive in cannot change the result. What each
+step means for a visitor (warn, restrict, hide, deny, downrank, an interaction
+or transaction deny) is in [docs/effects.md](docs/effects.md).
 
 **Capabilities resolve at merge time, not ingest time.** Revoking a moderator's
 role drops their contributions from effective state immediately, without
@@ -38,6 +47,49 @@ replaying or rewriting anything.
 **Trust seeds are a fallback, not an addition.** Once a viewer has real
 contacts, configured seeds stop contributing — following nobody must not be
 equivalent to following the operator's seed list.
+
+## Not just moderation
+
+The question BitGate answers is general: given this actor, this object, this
+surface and this evidence, what is permitted? Two worked examples with nobody
+blocked for misbehaving. Each is a runnable file, pinned by
+`tests/policy-examples.test.js`.
+
+**An access gate: a members-only thread.** The operator keeps a signed list of
+members. Anyone may read the thread; only members may reply.
+[`examples/access-gate.mjs`](examples/access-gate.mjs):
+
+```js
+thread: {
+  name: "thread",
+  requireAllowlist: true,
+  allowlistMiss: { visibility: "allow", interaction: "deny" }, // readable, not answerable
+}
+```
+
+```text
+Alice: read allow, reply allow. Replies and reactions are open.
+Bob: read allow, reply deny. Replies and reactions are off because only members can reply here.
+```
+
+**A transaction gate: tipping creators.** Scam reports from people the viewer
+trusts don't hide a creator's posts. They hold the money: two reports put a tip
+on review, four stop it.
+[`examples/transaction-gate.mjs`](examples/transaction-gate.mjs):
+
+```js
+tips: { name: "tips", reports: { scam: { transactionReview: 2, transactionDeny: 4 } } }
+```
+
+```text
+Dana: posts allow, tip allow. Payment is open.
+Eli: posts allow, tip require-review. Payment needs a review because 2 people you trust reported this for scam.
+Fay: posts allow, tip deny. Payment is off because 4 people you trust reported this for scam.
+```
+
+Both read one axis of the same decision: `reply` reads `interaction`, `tip`
+reads `transaction`. A marketplace (listings, checkout, a seller's own view) is
+in [`examples/commerce`](examples/commerce).
 
 ## Packages
 
@@ -50,8 +102,8 @@ equivalent to following the operator's seed list.
 | `@bitgate/testing` | Conformance harness. |
 | `@bitgate/widget` | Drop-in custom elements: viewer controls and a moderator console. |
 | `@bitgate/standalone` | The headless engine + Nostr codecs bundled into one self-contained ESM file for no-build static sites. |
-| `@bitgate/bitvid-compat` | Reference application profile for the characterization corpus. |
-| `@bitgate/cli` | `bitgate lists show \| add \| remove`: an operator keeps the portal's signed allow and block lists. |
+| `@bitgate/bitvid-compat` | Reference application profile for the characterization corpus, and BitVid's moderation verdict mapped onto the canonical decision and back (`docs/legacy-mapping.md`). |
+| `@bitgate/cli` | `bitgate lists show \| add \| remove`: an operator keeps the portal's signed allow and block lists. `bitgate policy show`: read anyone's published policy by naming them. |
 
 ## Quick start — a static page
 
@@ -75,6 +127,23 @@ npm install && npm run build:widget   # produces packages/widget/dist/bitgate.js
 That is the whole integration. The provider builds a runtime, loads
 administrative state, and descendants find it themselves — no wiring code.
 
+The build writes `bitgate.json` next to `bitgate.js`, with its version, commit
+and sha384 hash, so you can pin your copy with `integrity`
+([Pinning a vendored copy](docs/integration-guide.md#pinning-a-vendored-copy)).
+
+**Serve the page; don't open it from disk.** `bitgate.js` is an ES module, and
+Chrome and Safari (WebKit) refuse module scripts on a `file://` page, so
+nothing loads and no element is defined. Firefox loads them from the page's
+own folder or below. Any local static server works in every browser, and
+`localhost` counts as a secure origin:
+
+```bash
+python3 -m http.server 8000   # then open http://localhost:8000/
+```
+
+In this repository, `npm run dev:site` builds and serves the site at
+`http://localhost:4174`.
+
 Sign in with BitLogin and BitGate knows who the viewer is:
 
 ```js
@@ -82,6 +151,9 @@ const provider = document.querySelector("bitgate-provider");
 await provider.ready;
 await provider.useSigner(window.nostr);   // BitLogin's NIP-07 provider
 ```
+
+[`examples/bitlogin`](examples/bitlogin) is the whole page: sign-in, a session
+restored on reload, and sign-out, through the `<bitlogin-auth>` element itself.
 
 Policy presets: `social`, `commerce`, `admin-only`, and `allowlist` (only
 allowlisted publishers are shown — the symmetric twin of a denylist, for
@@ -121,13 +193,54 @@ const runtime = createBitGate({
   now: () => Math.floor(Date.now() / 1000),
 });
 
-runtime.setViewer(viewerPubkey);
-runtime.trust.setContacts(followList);
+runtime.setViewer({ pubkey: viewerPubkey, follows: followList, mutes: { pubkeys: mutedKeys } });
 await runtime.loadAdministrativeState();
 
-const decision = runtime.evaluate({ type: "user", pubkey: authorPubkey }, { profile: "feed" });
+const decision = runtime.evaluate({ item: note, action: "view" });
 if (decision.visibility.effect === "hide") return null;
 ```
+
+**One entry point: `evaluate({ item, action, viewer })`.** `item` is a signed
+Nostr event (judged as its note, its author and, for an addressable kind, its
+address), a target, or a hex key, npub, note1 or naddr. `action` picks the
+profile of that name when the policy has one, and says which axis to read
+(`decision.axis`): `view` → visibility; `reply`, `react`, `repost`, `quote` →
+interaction; `buy`, `zap`, `tip` → transaction; anything else → visibility
+(`ACTION_AXES` in `@bitgate/core`; a profile may override it with
+`actionAxes`). The decision keeps all four axes. `viewer` is optional: pass a
+BitViewer object to decide for that person without changing the runtime, and
+reuse one object for a page of items so its decisions are cached. The older
+`runtime.evaluate(target, { profile })` still works.
+
+**When the lists can't be read.** Not knowing is not allowing. While an
+operator list that could hide something is unread, that thing is held: not
+shown, no replies, no payment, with the reason `lists-unread`. The veil says
+*"Waiting for the operator's block list"*, and *"Couldn't reach…"* with a Retry
+after the relay time limit. A list is read when the root's copy is found, even
+empty, or when two or more relays answered and none had one (known empty). See
+the integration guide, "When the operator's lists can't be read". A saved copy
+(the lists and the operator's policy) applies at any age, with
+`explain().asOf` saying when it was saved. A load that
+failed, or left a list unread, is retried quietly in the background until every
+list is read, with or without a saved copy.
+
+**Why: `explain`.** `runtime.explain({ item, action: "reply" })` (or
+`explain(decision)` from `@bitgate/core`) answers "why can't I reply?" for the
+axis that action reads: the effect, the reasons that caused it, what softened
+it, and a line such as *"Replies and reactions are off because the operator
+blocked this person."* It reads only the decision, so it fetches nothing. The
+reason ids are the stable contract; the English is a default you can replace
+with `words`.
+
+`setViewer` takes the shared **BitViewer v1** object, the same one BitFeed
+takes, so an app builds its viewer once and hands it to both. The reference is
+in [BitFeed's `docs/nostr.md`](https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md).
+BitGate uses `pubkey`, `follows` and `mutes.pubkeys` / `mutes.events`. A missing
+field means not known, so a cache may fill it; `[]` means known to be empty.
+It carries the rest: `relays`, `interests`, `mutes.hashtags` and `mutes.words`
+are for other blocks, and `session` is never read, stored or sent.
+`runtime.viewer` hands the object back unchanged. A hex key on its own
+(`runtime.setViewer(viewerPubkey)`) still works.
 
 ### Headless, straight from NIP-32 labels
 
@@ -232,6 +345,9 @@ commands — and compute no policy of their own:
 <bitgate-veil profile="feed"><img src="thumbnail.jpg" alt="" /></bitgate-veil>
 ```
 
+From npm, define the elements yourself (the built `bitgate.js` does it as it
+loads):
+
 ```js
 import { defineBitGateElements } from "@bitgate/widget";
 defineBitGateElements();
@@ -258,6 +374,11 @@ manage-roles            manage-policy         manage-community-sources
 contribute-user-allow   contribute-user-deny  contribute-event-deny
 contribute-address-deny contribute-trust-seed review-evidence
 ```
+
+The root's policy is itself a signed document (`bitgate/1`: kind 30078,
+`d=<namespace>:governance:policy:v1`). Its format, which copy is in force, and
+test vectors are in [docs/governance-lists.md](docs/governance-lists.md),
+"Policy documents".
 
 Roles are convenience bundles over these; applications define their own
 (`listing_moderator`, `seller_moderator`, …). No moderator ever needs the root
@@ -315,7 +436,15 @@ npm install
 npm run lint          # reference guard + typecheck
 npm test              # unit + conformance
 npm run build         # .d.ts for every package + the widget bundle
+npm run check:consumer  # after a build: install the packed packages into a clean project and use them
+npm run check:browser   # after a build: load both bitgate.js files in headless Chrome from plain HTML
+npm run build:release   # pack both bitgate.js files for download, the same bytes for the same commit
+npm run check:release   # build them, unpack them, and run every check against the unpacked files
+node --expose-gc scripts/scale-cost.mjs  # what evaluate() costs a big room: 1,000 items × 200 viewers, a 20,000-entry list
 ```
+
+Releases are drafted by `.github/workflows/release.yml` when a version tag is
+pushed, and published by a person: see [docs/releasing.md](docs/releasing.md).
 
 The widget bundle is **not** committed. Build it from source and self-host the
 result — a moderation widget is exactly the kind of artifact where reading the

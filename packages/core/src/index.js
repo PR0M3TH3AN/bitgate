@@ -4,6 +4,8 @@
 // application thresholds. Applications supply a policy definition and a
 // snapshot; the evaluator returns a decision they apply.
 
+export { VERSION, BUILD } from "./version.js";
+
 export {
   normalizePubkey,
   normalizeEventId,
@@ -64,8 +66,10 @@ export {
   INTERACTION_LADDER,
   TRANSACTION_LADDER,
   NEUTRAL_POLICY,
+  UNREAD_LISTS_EFFECTS,
   effectSeverity,
   maxEffect,
+  mergeReasons,
   createNeutralDecision,
   normalizeDimensionEffects,
   normalizeCategoryThresholds,
@@ -78,6 +82,16 @@ export {
   applyEffects,
   composeDecisions,
 } from "./policy.js";
+
+export {
+  ACTION_AXES,
+  DECISION_AXES,
+  axisForAction,
+  isDecisionAxis,
+  normalizeActionAxes,
+} from "./actions.js";
+
+export { EXPLANATION_WORDS, explain } from "./explain.js";
 
 export {
   createApplicationAdapter,
@@ -97,6 +111,7 @@ export {
 
 export {
   canonicalStringify,
+  createSnapshotFingerprinter,
   hashString,
   fingerprint,
   snapshotFingerprint,
@@ -129,6 +144,10 @@ export {
  * @typedef {import('./evidence.js').GovernanceEvidence} GovernanceEvidence
  * @typedef {import('./reasons.js').GovernanceReason} GovernanceReason
  * @typedef {import('./reasons.js').ReasonId} ReasonId
+ * @typedef {import('./actions.js').DecisionAxis} DecisionAxis
+ * @typedef {import('./explain.js').Explanation} Explanation
+ * @typedef {import('./explain.js').ExplainedReason} ExplainedReason
+ * @typedef {import('./explain.js').ExplanationWords} ExplanationWords
  * @typedef {import('./evaluator.js').GovernanceSnapshot} GovernanceSnapshot
  * @typedef {import('./evaluator.js').ViewerState} ViewerState
  * @typedef {import('./evaluator.js').ReportRecord} ReportRecord

@@ -29,8 +29,24 @@ Requires Node >= 22. Install with `npm ci` (or `npm install`).
 - Run `npm run typecheck` for types only.
 - Run `npm run build:types`, `npm run build:widget`, `npm run build:standalone`,
   or `npm run build` for everything including the site.
-- CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`, and
-  `npm run build:types` on Node 22 — match that locally before pushing.
+- Run `npm run check:consumer` after `build:types` and `build:standalone`: it
+  packs the public packages, installs them into a clean project outside the
+  repository, imports every export path, type-checks against the shipped
+  `.d.ts` files, and imports the standalone `bitgate.js`.
+- Run `npm run check:browser` after `build:widget` and `build:standalone`: it
+  serves plain HTML pages from 127.0.0.1 and drives both `bitgate.js` files in
+  headless Chrome (the installed one; `BITGATE_BROWSER=chromium` for
+  Playwright's own).
+- CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`,
+  `npm run build:types`, `npm run build:standalone`, `npm run check:consumer`,
+  `npm run build:widget` and `npm run check:browser` on Node 22 — match that
+  locally before pushing.
+- `npm run build:release` packs both bundles into `release/` (git-ignored);
+  `npm run check:release` builds, unpacks and checks them (`--dir` for files
+  already there).
+  Pushing a `v*` tag drafts a GitHub Release (`.github/workflows/release.yml`).
+  Never push a tag or publish a release yourself: that is the owner's step
+  (`docs/releasing.md`).
 
 ## Conventions
 

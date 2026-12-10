@@ -29,11 +29,28 @@ const MAX_RECONNECT_DELAY = 30_000;
 let subscriptionCounter = 0;
 
 /**
+ * The part of a WebSocket this transport uses. A browser's `WebSocket`,
+ * Node's global one and the `ws` package all fit. Spelled out here rather than
+ * `typeof WebSocket`, so the published types don't depend on which DOM or
+ * Node typings the application has installed.
+ *
+ * @typedef {Object} RelaySocket
+ * @property {(data: string) => void} send
+ * @property {() => void} close
+ * @property {((event: any) => void) | null} onopen
+ * @property {((event: { data: any }) => void) | null} onmessage
+ * @property {((event: any) => void) | null} onerror
+ * @property {((event: any) => void) | null} onclose
+ */
+
+/** @typedef {new (url: string) => RelaySocket} RelaySocketConstructor */
+
+/**
  * Create a transport backed by plain WebSockets.
  *
  * @param {string[]} urls - Relay URLs (`wss://…`)
  * @param {Object} [options]
- * @param {typeof WebSocket} [options.WebSocketImpl] - Injected for tests or Node
+ * @param {RelaySocketConstructor} [options.WebSocketImpl] - Injected for tests or Node; defaults to `globalThis.WebSocket`
  * @param {number} [options.listTimeout] - Milliseconds to wait for stored events
  * @param {number} [options.reconnectDelay] - Initial reconnect delay
  * @param {(message: string, detail?: unknown) => void} [options.onDiagnostic]
@@ -48,10 +65,11 @@ export function createRelayTransport(urls, options = {}) {
     throw new Error("createRelayTransport requires at least one relay URL");
   }
 
-  const SocketImpl = options.WebSocketImpl ?? globalThis.WebSocket;
-  if (typeof SocketImpl !== "function") {
+  const candidate = options.WebSocketImpl ?? /** @type {any} */ (globalThis).WebSocket;
+  if (typeof candidate !== "function") {
     throw new Error("No WebSocket implementation available; pass options.WebSocketImpl");
   }
+  const SocketImpl = /** @type {RelaySocketConstructor} */ (candidate);
 
   const listTimeout = options.listTimeout ?? DEFAULT_LIST_TIMEOUT;
   const baseReconnectDelay = options.reconnectDelay ?? DEFAULT_RECONNECT_DELAY;
@@ -177,7 +195,7 @@ export function createRelayTransport(urls, options = {}) {
       if (verb === "EVENT" && payload) {
         subscription.handlers.onEvent?.(payload);
       } else if (verb === "EOSE") {
-        subscription.handlers.onEose?.();
+        subscription.handlers.onEose?.(url);
       } else if (verb === "CLOSED") {
         diagnostic("relay closed subscription", { url, id, reason: payload });
       }
@@ -267,7 +285,7 @@ export function createRelayTransport(urls, options = {}) {
      * and results already received are returned rather than discarded.
      *
      * @param {object[]} filters
-     * @param {{ timeout?: number, relays?: string[] }} [listOptions]
+     * @param {import("./interfaces.js").ListOptions} [listOptions]
      * @returns {Promise<NostrEvent[]>}
      */
     async list(filters, listOptions = {}) {
@@ -310,7 +328,8 @@ export function createRelayTransport(urls, options = {}) {
                 collected.set(key, event);
               }
             },
-            onEose: () => {
+            onEose: (/** @type {string | undefined} */ url) => {
+              if (url) listOptions.onAnswer?.(url);
               pendingEose -= 1;
               if (pendingEose <= 0) {
                 finish();

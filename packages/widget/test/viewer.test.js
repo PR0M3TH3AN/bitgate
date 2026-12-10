@@ -45,6 +45,20 @@ const POLICY = createPolicyDefinition({
       reports: { spam: { restrict: 1 } },
       mutes: {},
     },
+    sealedHide: {
+      name: "sealedHide",
+      administrativeDeny: { visibility: "hide", interaction: "deny" },
+      allowViewerOverride: false,
+      reports: {},
+      mutes: {},
+    },
+    sealedBlur: {
+      name: "sealedBlur",
+      administrativeDeny: { visibility: "restrict", interaction: "deny" },
+      allowViewerOverride: false,
+      reports: {},
+      mutes: {},
+    },
   },
 });
 
@@ -52,6 +66,9 @@ defineBitGateElements();
 
 function makeRuntime() {
   const runtime = createBitGate({
+    // These tests are about other things; waiting for unread lists is tested
+    // in packages/runtime/test/hold.test.js.
+    holdWhileUnread: false,
     applicationId: "widget-test",
     namespace: "widget",
     transport: createMemoryTransport(),
@@ -234,6 +251,44 @@ describe("<bitgate-veil>", () => {
     expect(veil.shadowRoot.textContent).not.toContain("Content hidden");
   });
 
+  it("offers Show anyway on a blur where the profile allows overrides", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "detail" });
+    expect(veil.shadowRoot.querySelector(".blurred")).not.toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).not.toBeNull();
+  });
+
+  it("withholds Show anyway on a blur where the profile turns overrides off, and still says why", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedBlur" });
+    expect(veil.shadowRoot.querySelector(".blurred")).not.toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).toBeNull();
+    const line = veil.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "";
+    expect(line).toMatch(/^Shown blurred because /);
+  });
+
+  it("withholds Show anyway on a hide where the profile turns overrides off, and still says why", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const open = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "feed" });
+    expect(open.shadowRoot.querySelector("#reveal")).not.toBeNull();
+    const sealed = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedHide" });
+    expect(sealed.shadowRoot.textContent).toContain("Content hidden");
+    expect(sealed.shadowRoot.querySelector("#reveal")).toBeNull();
+    expect(sealed.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "").toMatch(/^Hidden because /);
+  });
+
+  it("words the withheld line with explainWords when the app sets them", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedBlur" });
+    veil.explainWords = { effects: { visibility: { restrict: "Covered" } } };
+    veil.render();
+    expect(veil.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "").toMatch(/^Covered/);
+  });
+
   it("re-renders when governance state changes", () => {
     const runtime = makeRuntime();
     const veil = mount("bitgate-veil", {
@@ -383,5 +438,66 @@ describe("<bitgate-status>", () => {
   it("renders no status without a target", () => {
     const status = mount("bitgate-status", { runtime: makeRuntime() });
     expect(status.shadowRoot.querySelector("[part='status']")).toBeNull();
+  });
+});
+
+describe("<bitgate-veil> while the operator's lists are unread", () => {
+  /** @param {number} answers */
+  const heldRuntime = (answers) =>
+    createBitGate({
+      applicationId: "widget-test",
+      namespace: "widget",
+      transport: createMemoryTransport([], { answers }),
+      policy: POLICY,
+      now: () => NOW,
+      root: ROOT,
+      trustUnsignedEvents: true,
+      logger: { info() {}, error() {} },
+    });
+
+  it("says it is waiting, with nothing of the item laid out", () => {
+    const veil = mount("bitgate-veil", { runtime: heldRuntime(2), target: { type: "user", pubkey: CREATOR } });
+    expect(veil.shadowRoot.textContent).toContain("Waiting for the operator's block list");
+    expect(veil.shadowRoot.textContent).not.toContain("Content hidden");
+    expect(veil.shadowRoot.querySelector("slot")).toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).toBeNull();
+    expect(veil.shadowRoot.querySelector("#retry")).toBeNull();
+  });
+
+  it("shows the item once the lists are read", async () => {
+    const runtime = heldRuntime(2);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+    await runtime.loadAdministrativeState();
+    expect(veil.shadowRoot.querySelector("slot")).not.toBeNull();
+  });
+
+  it("says it couldn't reach the list once the read gives up, and retries on request", async () => {
+    const runtime = heldRuntime(1);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+    await runtime.loadAdministrativeState();
+    expect(veil.shadowRoot.textContent).toContain("Couldn't reach the operator's block list");
+    expect(veil.shadowRoot.querySelector("slot")).toBeNull();
+
+    runtime.transport = createMemoryTransport([], { answers: 2 });
+    veil.shadowRoot.querySelector("#retry").click();
+    expect(veil.shadowRoot.textContent).toContain("Waiting for the operator's block list");
+    await vi.waitFor(() => expect(veil.shadowRoot.querySelector("slot")).not.toBeNull());
+  });
+
+  it("recovers by itself: a quiet retry reads the list and the item shows, with no click", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = heldRuntime(1);
+      const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+      await runtime.loadAdministrativeState();
+      expect(veil.shadowRoot.textContent).toContain("Couldn't reach the operator's block list");
+      runtime.transport = createMemoryTransport([], { answers: 2 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(veil.shadowRoot.querySelector("slot")).not.toBeNull();
+      expect(veil.shadowRoot.textContent).not.toContain("Couldn't reach");
+      runtime.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -21,6 +21,7 @@ import {
   effectSeverity,
   resolveProfile,
   resolveThresholds,
+  UNREAD_LISTS_EFFECTS,
 } from "./policy.js";
 import { snapshotFingerprint } from "./fingerprint.js";
 
@@ -53,6 +54,7 @@ import { snapshotFingerprint } from "./fingerprint.js";
  * @typedef {Object} ViewerState
  * @property {Set<string>} [blocks] - Pubkeys the viewer blocks outright
  * @property {Set<string>} [mutes] - Pubkeys the viewer mutes
+ * @property {Set<string>} [mutedEvents] - Event ids the viewer mutes
  * @property {Map<string, { visibility: string, reason?: string }>} [overrides] - Viewer overrides by target key
  */
 
@@ -69,6 +71,9 @@ import { snapshotFingerprint } from "./fingerprint.js";
  * @property {TrustState} [trust]
  * @property {Map<string, ReportRecord[]>} [reports] - Reports by target key
  * @property {Map<string, MuteRecord[]>} [trustedMutes] - Mutes by target key
+ * @property {ReadonlySet<string>} [unread] - The operator's list kinds not yet read
+ *   (`user-deny`, `event-deny`, `address-deny` and the three allow kinds). Absent
+ *   or empty when every list is read, or when the application does not hold.
  */
 
 /**
@@ -241,6 +246,35 @@ function authorChain(target) {
   return typeof author === "string" && author ? [author] : [];
 }
 
+const ADMIN_DENY_REASONS = new Set(["admin-user-deny", "admin-event-deny", "admin-address-deny"]);
+
+/**
+ * Which operator list a target waits for, if any: `"block-list"` while a deny
+ * list that could hide it is unread, `"allow-list"` (allowlist mode only) while
+ * an allow list that could admit it is unread, else undefined.
+ *
+ * @param {GovernanceTarget} target
+ * @param {string[]} authors
+ * @param {ReadonlySet<string> | undefined} unread
+ * @param {{ allowed: boolean, isProtected: boolean, denied: boolean, requireAllowlist: boolean }} state
+ * @returns {"block-list" | "allow-list" | undefined}
+ */
+function heldFor(target, authors, unread, { allowed, isProtected, denied, requireAllowlist }) {
+  if (!unread?.size || isProtected || allowed || denied) {
+    return undefined;
+  }
+  const own = target.type === "user" ? "user" : target.type;
+  /** @param {"deny" | "allow"} side */
+  const lists = (side) => {
+    const kinds = [`${own}-${side}`];
+    if (target.type !== "user" && authors.length) kinds.push(`user-${side}`);
+    return kinds;
+  };
+  if (lists("deny").some((kind) => unread.has(kind))) return "block-list";
+  if (requireAllowlist && lists("allow").some((kind) => unread.has(kind))) return "allow-list";
+  return undefined;
+}
+
 /**
  * Evaluate one target.
  *
@@ -270,6 +304,10 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   const decision = createNeutralDecision({ key, target, includeTransaction });
   decision.policyProfile = profile.name;
   decision.policyVersion = policy.version;
+  // Whether the visitor may reveal or soften this decision: off when the
+  // profile or the deployment turns viewer overrides off.
+  decision.visibility.overridable =
+    context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
   decision.evaluatedAt = now;
 
   // Fingerprinting walks the whole snapshot, so a caller evaluating many
@@ -314,7 +352,8 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
     );
   }
 
-  if (authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
+  const mutedEvent = target.type === "event" && viewer.mutedEvents?.has(target.id) === true;
+  if (mutedEvent || authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
     evidence.personalMute = true;
     decision.reasons = dedupeReasons([...decision.reasons, createReason("viewer-mute")]);
   }
@@ -372,9 +411,27 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   //    either way an allow never lifts a denial applied above.
   const authorAllowed = authors.some((pubkey) => snapshot.admin.userAllow.has(`user:${pubkey}`));
   const allowed = authorAllowed || (target.type !== "user" && isAllowed(target, snapshot.admin));
+
+  // Lists that disagree: a block and an allow both reach this target. The
+  // block stands; a note says an allow list was overruled, and evidence names
+  // whose lists are on each side (redacted unless the profile exposes it).
+  if (allowed && decision.reasons.some((reason) => ADMIN_DENY_REASONS.has(reason.id))) {
+    decision.reasons = dedupeReasons([...decision.reasons, createReason("allow-overruled")]);
+    const keys = [key, ...authors.map((pubkey) => `user:${pubkey}`)];
+    /** @param {Map<string, string[]> | undefined} map */
+    const actorsOn = (map) => [...new Set(keys.flatMap((entry) => map?.get(entry) ?? []))];
+    evidence.blockedBy = actorsOn(snapshot.admin.denyContributors);
+    evidence.allowedBy = actorsOn(snapshot.admin.allowContributors);
+  }
+  const waitingOn = heldFor(target, authors, snapshot.unread, {
+    allowed,
+    isProtected,
+    denied: decision.reasons.some((reason) => ADMIN_DENY_REASONS.has(reason.id)),
+    requireAllowlist: profile.requireAllowlist === true,
+  });
   if (profile.requireAllowlist && !isProtected) {
     evidence.userAllowed = authorAllowed;
-    if (!allowed) {
+    if (!allowed && waitingOn !== "allow-list") {
       applyEffects(
         decision,
         profile.allowlistMiss ?? { visibility: "hide", interaction: "deny" },
@@ -383,6 +440,17 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
     }
   } else {
     evidence.userAllowed = authorAllowed;
+  }
+
+  // 7b. Held while unread. A target that is not protected and not explicitly
+  //     allowed waits while an operator list that could hide it is unread:
+  //     not knowing is not allowing. In allowlist mode it also waits while a
+  //     list that could admit it is unread, rather than reading as a miss. A
+  //     block already known stands on its own.
+  if (waitingOn) {
+    applyEffects(decision, profile.unreadLists ?? UNREAD_LISTS_EFFECTS, [
+      createReason("lists-unread", { category: waitingOn }),
+    ]);
   }
 
   // 9-11. Trust signals. Aggregated after administrative state so that denied
@@ -461,10 +529,7 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   //    decision that actually exists. Overrides may only soften, never
   //    escalate, and never reach a non-overridable decision.
   const override = viewer.overrides?.get(key);
-  const overridesAllowed =
-    context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
-
-  if (override && overridesAllowed && decision.visibility.overridable) {
+  if (override && decision.visibility.overridable) {
     const requested = override.visibility;
     if (effectSeverity("visibility", requested) >= 0) {
       const isSoftening =

@@ -47,6 +47,12 @@ that synchronous path and is treated as unverified — use `ingestVerified()` or
 the loaders, both of which await properly. Failing closed is the only safe
 reading of "I could not check this".
 
+`ingestEvent` also follows the loaders' other rules. It reads a governance
+document (roles, policy or a list) only under the deployment's own namespace
+and `v1`, and an older role or policy document never replaces a newer one. A
+document it passes over emits `rejected` (or `policy-rejected`) with the
+reason: `other-namespace`, `unknown-version` or `older`.
+
 `trustUnsignedEvents: true` exists for local development and tests, where
 events are constructed in-process and there is no relay to lie. Never set it in
 production; `describe().signatureVerification` reports the posture.
@@ -109,6 +115,9 @@ cache first.
   `rejectedUnauthorized`, and `rejectedUnverified` all indicate posture.
 - Rotating the root invalidates cached state by design — the storage key is
   namespaced by root identity.
+- The root's policy is cached with its lists. On restore it is taken only for
+  the configured root and is checked as a fresh document would be; a cached
+  policy that fails the check is ignored, not repaired.
 - Serve the widget from your own origin, built from source you have read.
 
 ## Reporting a vulnerability

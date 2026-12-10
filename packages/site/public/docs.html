@@ -53,6 +53,13 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
         rather than trusting a prebuilt minified blob. Copy the result onto your
         own origin — do not hot-link this site's copy.
       </div>
+      <p style="margin-top:10px">
+        The build also writes <code>bitgate.json</code> next to it: the
+        version, the commit it was built from, and a sha384 hash. Put the hash
+        in the script tag's <code>integrity</code> attribute and the browser
+        refuses a copy that has changed. See
+        <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/integration-guide.md#pinning-a-vendored-copy">Pinning a vendored copy</a>.
+      </p>
     </li>
 
     <li>
@@ -75,6 +82,14 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
         that publishes the moderator roster. It is configuration, not something
         discovered at runtime.
       </p>
+      <div class="callout">
+        <strong>Serve the page; don't open it from disk.</strong> The script is
+        an ES module, and Chrome and Safari refuse module scripts on a
+        <code>file://</code> page, so nothing loads. Firefox loads them from the
+        page's own folder or below. Any local static server works everywhere,
+        for example <code>python3 -m http.server 8000</code> and then
+        <code>http://localhost:8000/</code>.
+      </div>
     </li>
 
     <li>
@@ -108,9 +123,21 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
 await provider.ready;
 await provider.useSigner(window.nostr);
 
-// BitGate reads the follow graph from your app — it has no opinion
-// about how you fetch kind:3.
-provider.runtime.trust.setContacts(followList);</code></pre>
+// Or hand BitGate the shared viewer object (BitViewer v1), the same one
+// BitFeed takes. It has no opinion about how you fetch kind:3.
+provider.runtime.setViewer({ pubkey, follows: followList, mutes: { pubkeys: mutedKeys } });</code></pre>
+      <p style="margin-top:10px">
+        A missing field means not known, and <code>[]</code> means known to be
+        empty. BitGate uses <code>pubkey</code>, <code>follows</code> and
+        <code>mutes.pubkeys</code> / <code>mutes.events</code>, carries the rest,
+        and never reads <code>session</code>. The reference is
+        <a href="https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md">BitFeed's docs/nostr.md</a>.
+      </p>
+      <p style="margin-top:10px">
+        A whole page with BitLogin, covering sign-in, a session restored on
+        reload, and sign-out, is in
+        <a href="https://github.com/PR0M3TH3AN/bitgate/tree/main/examples/bitlogin">examples/bitlogin</a>.
+      </p>
       <div class="callout">
         <strong>Await <code>ready</code>, don't listen for it.</strong> The
         <code>bitgate:ready</code> event fires during element upgrade, which for a
@@ -147,8 +174,86 @@ const policy = createPolicyDefinition({
 });
 
 provider.runtime.policies.setLocalPolicy(policy);</code></pre>
+      <p>
+        A pinned policy only replaces the profiles it has. For each profile,
+        BitGate uses the first of your pinned policy, the operator's published
+        one, and your default that has it, and takes that profile whole.
+      </p>
     </li>
   </ol>
+</section>
+
+<section class="container narrow">
+  <h2>In JavaScript: one call</h2>
+  <p>
+    Ask about any item for any action. The item can be a signed Nostr event, a
+    target, or a key or link (npub, note1, naddr). The action picks which part
+    of the decision to read: <code>view</code> reads visibility; replies,
+    reactions, reposts and quotes read interaction; <code>buy</code>,
+    <code>zap</code> and <code>tip</code> read transaction.
+  </p>
+  <pre><code>const decision = provider.runtime.evaluate({ item: note, action: "reply", viewer });
+if (decision[decision.axis].effect !== "allow") disableReplyButton();</code></pre>
+  <p>
+    The decision keeps all four axes. <code>viewer</code> is optional; pass one
+    viewer object for a whole page so its decisions are reused. The older
+    <code>runtime.evaluate(target, { profile })</code> still works.
+  </p>
+  <p>
+    <code>&lt;bitgate-veil&gt;</code> carries out visibility: a warning line for
+    <code>warn</code>, a blur for <code>restrict</code>, &ldquo;Content
+    hidden&rdquo; for <code>hide</code> and <code>deny</code>. It offers Show
+    anyway on a blur or a hide only where the profile allows overrides
+    (<code>allowViewerOverride</code>), and never on a deny; where it doesn't,
+    one line from <code>explain()</code> still says why. Ordering a downranked item lower, turning off
+    replies, and holding a payment are yours. What each step means for a
+    visitor is in
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/effects.md">docs/effects.md</a>.
+  </p>
+  <h3>And why</h3>
+  <pre><code>const why = provider.runtime.explain({ item: note, action: "reply" });
+replyButton.title = why.text;
+// "Replies and reactions are off because the operator blocked this person."</code></pre>
+  <p>
+    <code>explain</code> names the reasons behind the part of the decision the
+    action reads, and what softened it. It fetches nothing. The reason ids are
+    stable; the English is a default you can replace.
+  </p>
+  <h3>Before the lists are read</h3>
+  <p>
+    Not knowing is not allowing. Until the operator's block lists are read, a
+    stranger's item is held: <code>&lt;bitgate-veil&gt;</code> shows one line,
+    &ldquo;Waiting for the operator's block list&rdquo;, and leaves no blank
+    space. If the relays don't answer within the time limit it says
+    &ldquo;Couldn't reach the operator's block list&rdquo; and offers Retry,
+    while BitGate keeps trying by itself and shows the item once the lists are
+    read.
+    Payment waits too. The operator's own items and those on the allow list
+    show at once.
+  </p>
+  <p>
+    A list is read when the operator's copy is found, even an empty one, or
+    when two or more relays answered and none had one. In that case the console
+    says so once and everyone is shown. To have no one blocked, publish your
+    lists empty with <code>bitgate lists new</code>.
+  </p>
+  <p>
+    If the relays are down but the page has a saved copy of the lists and the
+    operator's policy from an earlier visit, that copy applies, however old,
+    and nothing waits.
+    <code>explain().asOf</code> says when it was saved. Either way, BitGate
+    keeps trying the relays quietly in the background (5&nbsp;s, 30&nbsp;s,
+    2&nbsp;min, then every 5&nbsp;min) until every list is read.
+  </p>
+  <h3>Coming from BitVid</h3>
+  <pre><code>import { fromBitvidModeration, toBitvidModeration } from "@bitgate/bitvid-compat";
+const { decision, rest } = fromBitvidModeration(video.moderation);
+toBitvidModeration(decision, { rest }); // the same object back</code></pre>
+  <p>
+    BitVid's moderation verdict reads as a canonical decision and comes back
+    unchanged, and any decision can be shown with BitVid's fields. The
+    field-by-field table is in <code>docs/legacy-mapping.md</code>.
+  </p>
 </section>
 
 <section class="container narrow">
@@ -169,6 +274,21 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
       <tr><td><code>bitgate-admin-panel</code></td><td>Effective state, attribution, and controls</td></tr>
     </tbody>
   </table>
+
+  <h3>Styling them</h3>
+  <p>
+    The elements inherit your font and text colour. To change the rest, set
+    the theme tokens once for the whole page:
+    <code>--bitgate-fg</code>, <code>--bitgate-muted</code>,
+    <code>--bitgate-border</code>, <code>--bitgate-surface</code>,
+    <code>--bitgate-warn</code>, <code>--bitgate-danger</code> and
+    <code>--bitgate-radius</code>. Each element's parts can also be styled
+    with <code>::part()</code>.
+  </p>
+  <pre><code>:root {
+  --bitgate-warn: #a16207;
+  --bitgate-radius: 4px;
+}</code></pre>
 </section>
 
 <section class="container narrow">
@@ -189,6 +309,26 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
     <strong>A gate threshold of <code>0</code> means disabled</strong>, not
     "fires on everything" — so zeroing a value is a safe way to switch it off.
   </div>
+
+  <h3>Publishing your own</h3>
+  <p>
+    A policy you publish is a signed Nostr event (<code>bitgate/1</code>):
+    kind 30078 with <code>d</code> = <code>&lt;namespace&gt;:governance:policy:v1</code>,
+    signed by your root key. Readers take your newest copy, and a copy they
+    can't read never brings back an older one. Every field, its default and
+    the test vectors are in
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/governance-lists.md">docs/governance-lists.md</a>,
+    "Policy documents".
+  </p>
+
+  <h3>Starting from someone else's</h3>
+  <p>
+    To reuse a published policy, name its publisher: there's no directory of
+    policies to search. This reads their newest signed copy, checked as a
+    reader would, and prints it for you to copy, pin or publish as your own.
+    Read-only; no key needed.
+  </p>
+  <pre><code>node packages/cli/src/bin.js policy show --operator &lt;their npub&gt; --namespace &lt;their namespace&gt;</code></pre>
 </section>
 
 <section class="container narrow">

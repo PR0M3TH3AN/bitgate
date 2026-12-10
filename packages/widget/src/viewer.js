@@ -4,12 +4,15 @@
 // no thresholds, no precedence, no "if reports > n". If one of these needs a
 // number, the number belongs in a policy profile.
 
+import { explain } from "@bitgate/core";
+
 import {
   GovernanceElement,
   defineElement,
   escapeHtml,
   shortenKey,
   targetFromAttributes,
+  themeVar,
 } from "./base.js";
 
 /**
@@ -40,8 +43,22 @@ export const DEFAULT_REASON_TEXT = {
   "trusted-mute-threshold": "Muted by enough people you follow",
   "allowlist-miss": "This account is not approved here",
   "protected-target": "This account cannot be restricted",
+  "allow-overruled": "Also on an allow list; the block applies",
   "surface-policy-bypass": "Shown here despite restrictions",
   "policy-disabled": "Moderation is off for this view",
+  "lists-unread": "Waiting for the operator's block list",
+};
+
+/**
+ * What a held item says, while the operator's lists are being read and once
+ * that has failed. Overridable like the reason text.
+ */
+export const DEFAULT_HELD_TEXT = {
+  waiting: "Waiting for the operator's block list",
+  "waiting-allow-list": "Waiting for the operator's list",
+  unreachable: "Couldn't reach the operator's block list",
+  "unreachable-allow-list": "Couldn't reach the operator's list",
+  retry: "Retry",
 };
 
 /**
@@ -78,7 +95,12 @@ export class GovernanceVeil extends GovernanceElement {
     this._target = null;
     /** @type {Record<string, string>} */
     this.reasonText = {};
+    /** @type {Partial<typeof DEFAULT_HELD_TEXT>} Replaces any of the held wording */
+    this.heldText = {};
+    /** @type {import('@bitgate/core').ExplanationWords | undefined} Wording for the line shown when Show anyway is withheld */
+    this.explainWords = undefined;
     this._revealed = false;
+    this._retrying = false;
   }
 
   get target() {
@@ -125,15 +147,52 @@ export class GovernanceVeil extends GovernanceElement {
     }
 
     const effect = decision.visibility.effect;
-    const reasons = describeReasons(decision, this.reasonText);
-    const reasonLine = reasons.length ? `<p class="reason">${escapeHtml(reasons[0])}</p>` : "";
 
-    // A hidden decision the viewer may override renders a disclosure rather
-    // than nothing at all: silently vanishing content is indistinguishable
-    // from a bug, and leaves no way to appeal.
+    // Held while the operator's lists are unread. Nothing of the item is laid
+    // out, so no blank space; one line says why, and once the read has given
+    // up (within the relay time limit) it offers a retry. It stays held.
+    const held = decision.reasons.find((reason) => reason.id === "lists-unread");
+    if (held && (effect === "hide" || effect === "deny")) {
+      const runtime = /** @type {any} */ (this.runtime);
+      const unreachable = runtime?.listsState === "unreachable" && !this._retrying;
+      const words = { ...DEFAULT_HELD_TEXT, ...this.heldText };
+      const suffix = held.category === "allow-list" ? "-allow-list" : "";
+      const line = /** @type {Record<string, string>} */ (words)[`${unreachable ? "unreachable" : "waiting"}${suffix}`];
+      this.renderHtml(`
+        <p class="held row" part="held" role="status">
+          <span>${escapeHtml(line)}</span>
+          ${unreachable ? `<button type="button" id="retry">${escapeHtml(words.retry)}</button>` : ""}
+        </p>
+      `);
+      this.$("#retry")?.addEventListener("click", () => {
+        this._retrying = true;
+        this.emit("retry", { target: this.target });
+        this.render();
+        Promise.resolve(runtime?.loadAdministrativeState?.())
+          .catch(() => {})
+          .finally(() => {
+            this._retrying = false;
+            this.render();
+          });
+      });
+      return;
+    }
+
+    // Show anyway only where the profile lets the visitor override, and
+    // never on a deny. Where it's withheld, one line still says why, from
+    // explain(), so there is always a reason even with no reason ids.
+    const canReveal = decision.visibility.overridable !== false && effect !== "deny";
+    const reasons = describeReasons(decision, this.reasonText);
+    const why = canReveal
+      ? reasons[0]
+      : explain(decision, { action: "view", axis: "visibility", words: this.explainWords }).text;
+    const reasonLine = why ? `<p class="reason" part="reason">${escapeHtml(why)}</p>` : "";
+
+    // A hidden decision renders a disclosure rather than nothing at all:
+    // silently vanishing content is indistinguishable from a bug, and leaves
+    // no way to appeal.
     const hidden = effect === "hide" || effect === "deny";
     if (hidden && !this._revealed) {
-      const canReveal = decision.visibility.overridable && effect !== "deny";
       this.renderHtml(`
         <div class="veil stack" part="veil">
           <p part="notice">Content hidden</p>
@@ -161,7 +220,7 @@ export class GovernanceVeil extends GovernanceElement {
           position: absolute; inset: 0; display: grid; place-content: center;
           gap: 0.5em; text-align: center; padding: 1em;
         }
-        .warn { color: var(--gov-warn); }
+        .warn { color: ${themeVar("warn")}; }
       </style>
       <div class="overlay" part="container">
         <div class="${blurred ? "blurred" : ""}" part="content"><slot></slot></div>
@@ -169,9 +228,13 @@ export class GovernanceVeil extends GovernanceElement {
           blurred
             ? `<div class="controls">
                  ${reasonLine}
-                 <div class="row" style="justify-content:center">
+                 ${
+                   canReveal
+                     ? `<div class="row" style="justify-content:center">
                    <button type="button" id="reveal">Show anyway</button>
-                 </div>
+                 </div>`
+                     : ""
+                 }
                </div>`
             : ""
         }

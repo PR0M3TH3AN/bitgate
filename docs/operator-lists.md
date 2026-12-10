@@ -81,6 +81,17 @@ node packages/cli/src/bin.js lists show --operator <your npub>
 node packages/cli/src/bin.js lists show worlds-blocked --operator <your npub>
 ```
 
+### Read a published policy (read-only, no key)
+
+```bash
+node packages/cli/src/bin.js policy show --operator <their npub> --namespace <name>
+```
+
+It reads the newest copy of that publisher's policy for that namespace,
+checked as a reader would (their own signature, none dated far ahead, ties to
+the smallest id), and prints it to read or copy. A newest copy that isn't a
+valid policy is reported as unreadable. `--json` prints the whole report.
+
 ### Change one entry
 
 First without `--yes`. This is a dry run: it shows the list before and after,
@@ -110,11 +121,13 @@ For example: `lists add words-blocked "free money" …`,
 
 ### Starting a list empty, so readers know you have none blocked
 
-A list you never published can't be told apart from one that hasn't been read
-yet: a reader gets "not found" either way. A reader that holds strangers' worlds
-back until your block lists have been read, as BitPortal does, has to keep
-waiting on a list that doesn't exist. An empty list that exists reads as
-"read, and nobody on it", so the reader can go on.
+A list you never published can be hard to tell from one that hasn't been read
+yet: a reader gets "not found" either way. A reader that holds strangers back
+until your block lists have been read, as BitPortal and BitGate's runtime do,
+waits for it. BitGate's runtime calls a list known empty only when two or more
+relays answered and none had it; with one relay answering, or none, it keeps
+waiting. An empty list that exists reads as "read, and nobody on it" from a
+single relay, so readers can go on at once.
 
 So if you have nobody blocked, publish the block lists empty. `lists new`
 starts a list with no entries. As with `add`, it is a dry run first:
@@ -205,7 +218,7 @@ why" below.
 | Flag | Meaning |
 | --- | --- |
 | `--key-file <path>` | your key file; needed for `--yes` |
-| `--operator <npub\|hex>` | whose lists. `show` needs it; `add`, `remove` and `new` can take it from the key file |
+| `--operator <npub\|hex>` | whose lists (or, for `policy show`, whose policy). `show` needs it; `add`, `remove` and `new` can take it from the key file |
 | `--yes` | sign and send. Without it, only show what would change |
 | `--new` | with `add`: start a list that doesn't exist yet, with that entry. (`lists new` starts one with none, and takes no `--new`) |
 | `--namespace <name>` | default `bitportal`; the item lists use `<name>.items` |
@@ -214,6 +227,14 @@ why" below.
 
 Exit codes: 0 means done, a dry run, or nothing to do; 1 means refused or
 failed; 2 means a usage error.
+
+### Long lists
+
+A list has no entry limit: readers take every entry. Relays do limit event
+size, and many refuse events over 64 KiB: about 890 people, or about 750
+worlds with short names.
+`add` warns when the list would grow past that, and `--json` gives its
+`sizeBytes`. The per-relay answers after `--yes` show which relays took it.
 
 ## What it refuses, and why
 

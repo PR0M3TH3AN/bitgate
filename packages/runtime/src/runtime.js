@@ -6,13 +6,18 @@
 
 import {
   NEUTRAL_POLICY,
+  ACTION_AXES,
+  axisForAction,
+  composeDecisions,
   evaluateTarget,
+  explain,
   getActorCapabilities,
   getTargetKey,
   hasCapability,
   isValidTarget,
   normalizePolicyDefinition,
   normalizePubkey,
+  resolveProfile,
   serializeAdminState,
 } from "@bitgate/core";
 import {
@@ -32,7 +37,12 @@ import {
   decodeRelayList,
   decodeReport,
   decodeRoles,
+  canonicalIdentifier,
   eventFields,
+  knownEmptyNotices,
+  LIST_MAX_FUTURE_SECONDS,
+  parseIdentifier,
+  resolveListsRead,
   groupAuthorsByWriteRelay,
   labelsToContributions,
   selectReplaceable,
@@ -40,7 +50,7 @@ import {
   LABEL_KIND,
 } from "@bitgate/nostr";
 
-import { snapshotFingerprint } from "@bitgate/core";
+import { fingerprint } from "@bitgate/core";
 
 import { Emitter } from "./emitter.js";
 
@@ -70,6 +80,9 @@ const LEGACY_IDENTIFIERS = [
 /** Maximum administrative events accepted from one query. */
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
+import { readViewer } from "./viewer.js";
+import { RequestDecisions, SharedParts, requestKey } from "./decisionCache.js";
+import { itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
   OverrideStore,
@@ -118,22 +131,87 @@ export function chunk(items, size) {
 }
 
 /**
- * Recursively freeze a decision so cached instances cannot be mutated.
- * @template T
- * @param {T} value
- * @returns {T}
+ * How many named-target changes a request cache can catch up on; one further
+ * behind is rebuilt. Each is a handful of keys, so this is a few kilobytes.
  */
-function deepFreeze(value) {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const entry of Object.values(value)) {
-      deepFreeze(entry);
-    }
-  }
-  return value;
-}
+const MAX_KEPT_CHANGES = 1_000;
+
+/**
+ * A per-call viewer's snapshot, viewer state and finished decisions.
+ * @typedef {{ generation: number, revision: number, current: boolean, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: RequestDecisions }} ViewerCache
+ */
+
+/** @param {NostrEvent} event @returns {string} The d tag's value, or "" */
+const getDTag = (event) => (Array.isArray(event.tags) ? event.tags.find((tag) => Array.isArray(tag) && tag[0] === "d")?.[1] : undefined) ?? "";
+
+/** Quiet retries of a failed load: 5 s, 30 s, 2 min, then every 5 min. */
+const DEFAULT_LOAD_RETRY_DELAYS = Object.freeze([5_000, 30_000, 120_000, 300_000]);
+
+/**
+ * Whether a copy loses to one already taken: older, or the same age with the
+ * larger id (the loader's selectReplaceable order).
+ * @param {NostrEvent} event
+ * @param {{ created_at: number, id: string }} seen
+ */
+const isOlderCopy = (event, seen) =>
+  event.created_at < seen.created_at || (event.created_at === seen.created_at && event.id > seen.id);
 
 export class GovernanceRuntime extends Emitter {
+  /** @type {import('./viewer.js').BitViewer | { pubkey: string }} The viewer as given; see {@link GovernanceRuntime#viewer} */
+  #viewer = { pubkey: "" };
+  /** Which viewer fields the caller said it knows; a known field is not replaced from the cache. */
+  #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
+  /** Bumped when any decision may change; a request cache from an older generation is dropped whole. */
+  #generation = 0;
+  /** One frozen copy of each common decision part, shared by the decisions that say it. */
+  #parts = new SharedParts();
+  /**
+   * Bumped on every change that reaches a decision. A change that names its
+   * targets (a report, a mute list, an override) goes in `#changes`, so a
+   * request cache a few revisions behind drops only the decisions that read
+   * those targets and keeps the rest.
+   */
+  #revision = 0;
+  /** @type {{ revision: number, targetKeys: string[] }[]} Named-target changes since the last whole drop, oldest first */
+  #changes = [];
+  /** The oldest revision `#changes` can bring up to date; a cache older than this is rebuilt. */
+  #changesFrom = 0;
+  /**
+   * Decisions for a per-call viewer, keyed by the viewer object the caller
+   * passed. Nothing is shared between objects, and an object the caller lets
+   * go takes its decisions with it.
+   * @type {WeakMap<object, ViewerCache>}
+   */
+  #viewerCaches = new WeakMap();
+  /** @type {Set<string>} */
+  #logged;
+  /**
+   * The newest root policy document seen this session, valid or not: an older
+   * copy never replaces it (docs/governance-lists.md, "Policy documents").
+   * @type {{ created_at: number, id: string } | null}
+   */
+  #policyCopy = null;
+  /**
+   * When each saved copy read back by hydrate() was saved (unix seconds), or
+   * null when none was read. `listsInUse` stays set only while the operator's
+   * lists come from that copy: a load that succeeds clears it.
+   */
+  #savedCopies = {
+    lists: /** @type {number | null} */ (null),
+    viewer: /** @type {number | null} */ (null),
+    listsInUse: /** @type {number | null} */ (null),
+  };
+  /** The pending quiet retry of a failed load, and how many have run. */
+  #loadRetry = { timer: /** @type {ReturnType<typeof setTimeout> | null} */ (null), attempt: 0 };
+  /**
+   * The newest root role document taken this session; an older copy never
+   * replaces it.
+   * @type {{ created_at: number, id: string } | null}
+   */
+  #rolesCopy = null;
+  /** @type {{ generation: number, revision: number, decisions: RequestDecisions } | null} Finished decisions for requests without a viewer */
+  #requestCache = null;
+
   /**
    * @param {Object} options
    * @param {string} options.applicationId
@@ -154,6 +232,15 @@ export class GovernanceRuntime extends Emitter {
    * @param {number} [options.maxCachedDecisions] - Ceiling on cached decisions
    * @param {number} [options.maxReportTargets] - Ceiling on targets held by the report store
    * @param {number} [options.maxMuteLists] - Ceiling on mute lists held
+   * @param {boolean} [options.holdWhileUnread] - Hold what an unread operator
+   *   list could hide (default true). Not knowing is not allowing.
+   * @param {Pick<Console, "info" | "error"> & Partial<Pick<Console, "warn">>} [options.logger] -
+   *   Where BitGate's console messages go (default `console`): the two about
+   *   the operator's lists, and a warning for an action no profile names
+   * @param {readonly number[]} [options.loadRetryDelays] - When a load fails,
+   *   or finishes with an operator list unread, how long to wait before each
+   *   quiet retry, in milliseconds; the last delay repeats.
+   *   Default `[5000, 30000, 120000, 300000]`; `[]` turns retrying off.
    */
   constructor({
     applicationId,
@@ -172,6 +259,9 @@ export class GovernanceRuntime extends Emitter {
     maxCachedDecisions = 5_000,
     maxReportTargets = 20_000,
     maxMuteLists = 5_000,
+    holdWhileUnread = true,
+    logger = globalThis.console,
+    loadRetryDelays = DEFAULT_LOAD_RETRY_DELAYS,
   }) {
     super();
 
@@ -190,6 +280,25 @@ export class GovernanceRuntime extends Emitter {
     this.now = now ?? (() => 0);
     this.chunkSize = chunkSize;
     this.schemaVersion = "v1";
+
+    // While an operator list that could hide something is unread, that thing
+    // is held: not shown, no replies, no payment. See listsState.
+    this.holdWhileUnread = holdWhileUnread !== false;
+    this.logger = logger;
+    /** @type {readonly number[]} */
+    this.loadRetryDelays = Array.isArray(loadRetryDelays)
+      ? loadRetryDelays.filter((delay) => Number.isFinite(delay) && delay >= 0)
+      : DEFAULT_LOAD_RETRY_DELAYS;
+    /**
+     * Where the operator's lists stand: `"waiting"` until a load has finished,
+     * `"read"` once every list is read (found, known empty, or supplied), and
+     * `"unreachable"` when a load finished, within the relay time limit, with
+     * some list still unread. Held items stay held either way.
+     * @type {"waiting" | "read" | "unreachable"}
+     */
+    this.listsState = "waiting";
+    /** @type {Set<string>} Console messages already given, so each is given once. */
+    this.#logged = new Set();
 
     // Verification is injected: signature checking needs a crypto library, and
     // forcing one into this package would make it unusable where the host
@@ -421,6 +530,22 @@ export class GovernanceRuntime extends Emitter {
     }
 
     if (event.kind === CANONICAL_KIND) {
+      const governance = parseIdentifier(getDTag(event));
+      // A policy document is known by its d, before its content is read: a
+      // newest copy that can't be read still keeps an older one out.
+      if (governance?.scope === "policy") {
+        return this.#ingestPolicy(event);
+      }
+      // The loader asks relays only for this deployment's v1 documents; an
+      // event handed in directly is held to the same rule.
+      if (governance && (governance.namespace !== this.namespace || governance.version !== "1")) {
+        this.emit("rejected", {
+          reason: governance.namespace !== this.namespace ? "other-namespace" : "unknown-version",
+          id: event.id,
+        });
+        return false;
+      }
+
       const roles = decodeRoles(event);
       if (roles) {
         // The roster is the root of the entire trust model: it decides who may
@@ -435,13 +560,19 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
+        // As the loader does: the newest copy wins, and an older one arriving
+        // later never replaces it.
+        const seen = this.#rolesCopy;
+        if (seen?.id === event.id) {
+          return true;
+        }
+        if (seen && isOlderCopy(event, seen)) {
+          this.emit("rejected", { reason: "older", id: event.id });
+          return false;
+        }
+        this.#rolesCopy = { created_at: event.created_at, id: event.id };
         this.admin.setRoles(roles);
         return true;
-      }
-
-      const policyDocument = decodePolicy(event);
-      if (policyDocument) {
-        return this.applyRootPolicy(policyDocument, event.pubkey);
       }
 
       const contribution = decodeContribution(event);
@@ -449,7 +580,10 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
-        this.admin.upsertContribution(contribution);
+        // The event id rides along so two same-second copies of one list
+        // resolve the same way however they arrive: to the lowest id.
+        this.admin.upsertContribution({ ...contribution, eventId: event.id });
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -460,7 +594,10 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
-        this.admin.upsertContribution(contribution);
+        // The event id rides along so two same-second copies of one list
+        // resolve the same way however they arrive: to the lowest id.
+        this.admin.upsertContribution({ ...contribution, eventId: event.id });
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -484,6 +621,32 @@ export class GovernanceRuntime extends Emitter {
 
     this.diagnostics.unknownEvents += 1;
     return false;
+  }
+
+  /**
+   * A list the root published counts as read once a readable copy is in hand,
+   * empty or not, unless it is dated more than ten minutes ahead.
+   * @param {NostrEvent} event
+   * @param {string} kind
+   */
+  #markRootListRead(event, kind) {
+    const now = this.now();
+    if (this.#isRootAuthored(event) && !(now > 0 && Number(event.created_at) > now + LIST_MAX_FUTURE_SECONDS)) {
+      this.admin.markListsRead([kind], "read");
+    }
+  }
+
+  /**
+   * Log a console message once per runtime. A logger with no `warn` gets
+   * warnings on `info`.
+   * @param {"info" | "warn" | "error"} level
+   * @param {string} message
+   */
+  #logOnce(level, message) {
+    if (this.#logged.has(message)) return;
+    this.#logged.add(message);
+    const logger = /** @type {any} */ (this.logger);
+    (typeof logger?.[level] === "function" ? logger[level] : logger?.info)?.call(logger, message);
   }
 
   /**
@@ -602,6 +765,49 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
+   * Take a policy document from an event, by the same rules whether the
+   * loader fetched it or the application fed it to {@link ingestEvent}: only
+   * this deployment's namespace, only `v1`, only the root, and never an older
+   * copy than one already seen. The newest copy is the policy even when it is
+   * malformed: then the working policy stays, and an older copy is not used.
+   *
+   * @param {NostrEvent} event - A kind-30078 event whose d names a policy
+   * @returns {boolean}
+   */
+  #ingestPolicy(event) {
+    const publisher = event.pubkey;
+    const parsed = parseIdentifier(getDTag(event));
+    if (parsed?.namespace !== this.namespace) {
+      this.emit("policy-rejected", { reason: "other-namespace", publisher });
+      return false;
+    }
+    if (parsed.version !== "1") {
+      this.emit("policy-rejected", { reason: "unknown-version", publisher });
+      return false;
+    }
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (!root || normalizePubkey(publisher) !== root) {
+      this.emit("policy-rejected", { reason: "not-root", publisher });
+      return false;
+    }
+    const seen = this.#policyCopy;
+    if (seen?.id === event.id) {
+      return true;
+    }
+    if (seen && isOlderCopy(event, seen)) {
+      this.emit("policy-rejected", { reason: "older", publisher });
+      return false;
+    }
+    this.#policyCopy = { created_at: event.created_at, id: event.id };
+    const document = decodePolicy(event);
+    if (!document) {
+      this.emit("policy-rejected", { reason: "invalid", publisher, error: "content is not a policy document" });
+      return false;
+    }
+    return this.applyRootPolicy(document, publisher);
+  }
+
+  /**
    * Persist administrative and trust state.
    *
    * Keys are namespaced by root-authority fingerprint, so rotating the root
@@ -619,6 +825,16 @@ export class GovernanceRuntime extends Emitter {
         protectedActors: this.admin.authority.protectedActors,
       },
       contributions: this.admin.contributions,
+      listsRead: Array.from(this.admin.listsRead.entries()),
+      // The root's policy rides with its lists, so an offline visit decides
+      // with the operator's rules as well as the operator's lists.
+      rootPolicy: this.policies.rootPolicy
+        ? {
+            publisher: this.configuredRoot || this.admin.authority.root || "",
+            document: JSON.parse(JSON.stringify(this.policies.rootPolicy)),
+            copy: this.#policyCopy,
+          }
+        : null,
     });
 
     if (this.viewerPubkey) {
@@ -628,6 +844,7 @@ export class GovernanceRuntime extends Emitter {
         contacts: Array.from(this.trust.contacts),
         blocks: Array.from(this.trust.blocks),
         mutes: Array.from(this.trust.mutes),
+        mutedEvents: Array.from(this.trust.mutedEvents),
         overrides: Array.from(this.overrides.overrides.entries()),
       });
     }
@@ -662,7 +879,19 @@ export class GovernanceRuntime extends Emitter {
         this.admin.setRoles({ ...admin.authority, root: this.configuredRoot || cachedRoot });
       }
       if (Array.isArray(admin.contributions)) {
-        this.admin.setContributions(admin.contributions);
+        // A saved copy restores exactly the lists that were read when it was
+        // saved; one saved before this was recorded restores none, so they
+        // wait for a load rather than being taken as read.
+        this.admin.setContributions(admin.contributions, {
+          read: Array.isArray(admin.listsRead) ? admin.listsRead : [],
+        });
+      }
+      this.#hydrateRootPolicy(admin.rootPolicy, this.configuredRoot || cachedRoot);
+      const savedAt = Number.isFinite(admin.savedAt) ? Number(admin.savedAt) : null;
+      this.#savedCopies.lists = savedAt;
+      // Until a load succeeds this session, the lists in use are this copy.
+      if (this.lastLoadedAt === 0) {
+        this.#savedCopies.listsInUse = savedAt;
       }
       restored = true;
     }
@@ -672,18 +901,57 @@ export class GovernanceRuntime extends Emitter {
         await this.storage.read(this.storageKeyFor("viewer", true))
       );
       if (viewer?.schemaVersion === this.schemaVersion) {
-        this.trust.setContacts(viewer.contacts ?? []);
+        // A field the viewer object gave is known; the cache only fills the rest.
+        if (!this.#viewerKnows.follows) {
+          this.trust.setContacts(viewer.contacts ?? []);
+        }
         this.trust.setBlocks(viewer.blocks ?? []);
-        this.trust.setMutes(viewer.mutes ?? []);
+        if (!this.#viewerKnows.mutes) {
+          this.trust.setMutes(viewer.mutes ?? []);
+        }
+        if (!this.#viewerKnows.mutedEvents) {
+          this.trust.setMutedEvents(viewer.mutedEvents ?? []);
+        }
         for (const [key, override] of viewer.overrides ?? []) {
           this.overrides.set(key, override);
         }
+        this.#savedCopies.viewer = Number.isFinite(viewer.savedAt) ? Number(viewer.savedAt) : null;
         restored = true;
       }
     }
 
     this.diagnostics.hydratedFromCache = restored;
     return restored;
+  }
+
+  /**
+   * Restore the root's policy from a saved copy, at any age. Only the
+   * deployment's root's copy is taken, it is checked as a fresh document
+   * would be, and it never replaces a newer copy already seen this session.
+   *
+   * @param {any} saved - `rootPolicy` from the saved copy
+   * @param {string} root - The deployment's root
+   */
+  #hydrateRootPolicy(saved, root) {
+    if (!saved || typeof saved !== "object" || !root || normalizePubkey(saved.publisher ?? "") !== root) {
+      return;
+    }
+    const copy =
+      saved.copy && Number.isFinite(saved.copy.created_at) && typeof saved.copy.id === "string"
+        ? { created_at: Number(saved.copy.created_at), id: saved.copy.id }
+        : null;
+    const seen = this.#policyCopy;
+    if (seen && (!copy || seen.id === copy.id || isOlderCopy(/** @type {any} */ (copy), seen))) {
+      return;
+    }
+    let policy;
+    try {
+      policy = normalizePolicyDefinition(saved.document);
+    } catch {
+      return;
+    }
+    if (copy) this.#policyCopy = copy;
+    this.policies.setRootPolicy(policy);
   }
 
   /**
@@ -738,6 +1006,8 @@ export class GovernanceRuntime extends Emitter {
    * @returns {Promise<number>} Number of events ingested
    */
   async loadAdministrativeState({ authors, hydrateFirst = true, persistAfter = true } = {}) {
+    // A load the application asks for stands in for a pending quiet retry.
+    this.#cancelLoadRetry();
     if (hydrateFirst) {
       await this.hydrate();
     }
@@ -768,28 +1038,165 @@ export class GovernanceRuntime extends Emitter {
       legacyFilter.authors = authors;
     }
 
+    const ingestAllowed = Boolean(this.verifySignature || this.trustUnsignedEvents);
+    if (!ingestAllowed && this.holdWhileUnread) {
+      this.#logOnce(
+        "error",
+        "BitGate: no signature check is set, so the operator's lists can't be read and everything from strangers waits. " +
+          "Pass `verifySignature` to createBitGate (or, for local tests only, `trustUnsignedEvents: true`).",
+      );
+    }
+
+    /** @type {Set<string>} Relays that answered with an end of stored results. */
+    const answered = new Set();
     let events;
     try {
-      events = await this.transport.list([canonicalFilter, legacyFilter]);
+      events = await this.transport.list([canonicalFilter, legacyFilter], {
+        onAnswer: (/** @type {string} */ relay) => answered.add(String(relay)),
+      });
     } catch (error) {
       this.stale = true;
+      this.#settleListsState();
       this.emit("stale", { reason: "relay-unreachable", error: String(error) });
+      this.#scheduleLoadRetry({ authors, persistAfter });
       throw error;
     }
 
-    const effective = Array.from(selectReplaceable(await this.#verified(events)).values());
+    const verified = await this.#verified(events);
+    const effective = Array.from(selectReplaceable(verified).values());
     for (const event of effective) {
       this.ingestEvent(event, { verified: true });
     }
 
+    // Which of the root's lists are read, from this response, the relays that
+    // answered (relaysAnswered) and what earlier reads found known empty
+    // (knownEmpty). The same inputs BitFeed's resolveAccess takes.
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (root && ingestAllowed) {
+      const checked = new Set(verified.map((event) => JSON.stringify(eventFields(event))));
+      const clock = this.now();
+      const read = resolveListsRead(events, {
+        signer: root,
+        namespace: this.namespace,
+        now: clock > 0 ? clock : Number.POSITIVE_INFINITY,
+        relaysAnswered: answered.size,
+        knownEmpty: this.knownEmpty,
+        isVerified: (event) => !this.verifySignature || checked.has(JSON.stringify(eventFields(event))),
+      });
+      for (const row of read.lists) {
+        if (row.futureDated.length || row.status === "unreadable") {
+          // A copy that can't be read, or one dated ahead, holds the list,
+          // even over a saved known-empty answer.
+          this.admin.markListsUnread([row.list]);
+        } else if (row.status === "known_empty") {
+          this.admin.markListsRead([row.list], "known-empty");
+        } else if (row.status === "ok" || row.status === "empty") {
+          this.admin.markListsRead([row.list], "read");
+        }
+        // not_found: no news. A list read earlier (a saved copy) stays read.
+      }
+      for (const line of knownEmptyNotices(read)) {
+        this.#logOnce("info", line);
+      }
+    }
+
     this.stale = false;
     this.lastLoadedAt = this.now();
+    this.#savedCopies.listsInUse = null;
+    this.#settleListsState();
+    // Relays that timed out finish a load without an error but with lists
+    // unread: that is retried too, until every list is read.
+    if (this.listsState === "unreachable") {
+      this.#scheduleLoadRetry({ authors, persistAfter });
+    } else {
+      this.#loadRetry.attempt = 0;
+    }
 
     if (persistAfter) {
       await this.persist();
     }
 
     return effective.length;
+  }
+
+  /**
+   * After a load that failed, or that finished with an operator list still
+   * unread (`listsState` "unreachable"), try again quietly: at each of
+   * `loadRetryDelays` in turn, then every last one, until a load reads every
+   * list, the application loads itself, or destroy(). A failed retry throws
+   * nothing; it emits `stale` like any failed load.
+   *
+   * @param {{ authors?: string[], persistAfter?: boolean }} options
+   */
+  #scheduleLoadRetry(options) {
+    const delays = this.loadRetryDelays;
+    if (this.destroyed || !delays.length) {
+      return;
+    }
+    const delay = delays[Math.min(this.#loadRetry.attempt, delays.length - 1)];
+    this.#loadRetry.attempt += 1;
+    const timer = setTimeout(() => {
+      this.#loadRetry.timer = null;
+      if (this.destroyed) return;
+      const attempt = this.#loadRetry.attempt;
+      this.loadAdministrativeState({ ...options, hydrateFirst: false })
+        .then(() => this.emit("load-retried", { attempt, ok: true }))
+        .catch(() => this.emit("load-retried", { attempt, ok: false }));
+    }, delay);
+    // A retry alone never keeps a Node process alive.
+    /** @type {any} */ (timer)?.unref?.();
+    this.#loadRetry.timer = timer;
+  }
+
+  #cancelLoadRetry() {
+    if (this.#loadRetry.timer !== null) {
+      clearTimeout(this.#loadRetry.timer);
+      this.#loadRetry.timer = null;
+    }
+  }
+
+  /**
+   * When the saved copies read back were saved, unix seconds, or null when
+   * none was read. `lists` is the copy of the operator's lists and roles,
+   * `viewer` the viewer's follows, mutes, blocks and choices. A copy is used at
+   * any age; a load, or a field the viewer object gives, replaces it.
+   * @returns {{ lists: number | null, viewer: number | null }}
+   */
+  get savedAt() {
+    return { lists: this.#savedCopies.lists, viewer: this.#savedCopies.viewer };
+  }
+
+  /**
+   * When the saved copy the operator's lists come from was saved, while no
+   * load has replaced it this session; otherwise undefined.
+   * @returns {number | undefined}
+   */
+  get listsAsOf() {
+    return this.#savedCopies.listsInUse ?? undefined;
+  }
+
+  /**
+   * The root's lists found known empty (two or more relays answered and none
+   * had a copy), as BitFeed names them: `"<signer-hex>:<d>"`, sorted. Kept in
+   * the saved copy, so the next load starts from them.
+   * @returns {string[]}
+   */
+  get knownEmpty() {
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (!root) return [];
+    return [...this.admin.listsRead.entries()]
+      .filter(([, how]) => how === "known-empty")
+      .map(([kind]) => `${root}:${canonicalIdentifier(this.namespace, kind)}`)
+      .sort();
+  }
+
+  /** Set listsState after a load finished or failed, and say so if it moved. */
+  #settleListsState() {
+    const next = this.admin.unreadLists().size ? "unreachable" : "read";
+    if (next !== this.listsState) {
+      this.listsState = next;
+      this.emit("change", { source: "lists" });
+    }
   }
 
   /**
@@ -1137,23 +1544,81 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * Switch the viewer.
+   * Switch the viewer, or tell BitGate more about the current one.
    *
-   * Viewer-specific state is cleared so one account's blocks, mutes, and
+   * Takes a hex key, as it always has, or a BitViewer v1 object (see
+   * `viewer.js` and BitFeed's docs/nostr.md). When the key changes,
+   * viewer-specific state is cleared so one account's blocks, mutes, and
    * overrides can never leak into another's session.
    *
-   * @param {string} pubkey
+   * From an object, BitGate uses `follows` (the trust graph), `mutes.pubkeys`
+   * and `mutes.events` (the `viewer-mute` reason). A field that is missing is
+   * not known and is left as it is, so a cache or a relay may fill it; an
+   * empty array is known to be empty and replaces it. `relays`, `interests`,
+   * `mutes.hashtags` and `mutes.words` are carried for other blocks: BitGate
+   * judges keys, notes and addresses, not text. `session` is never read.
+   *
+   * @param {string | import('./viewer.js').BitViewer} viewer
+   * @throws {TypeError} When an object has a field of the wrong type
    */
-  setViewer(pubkey) {
-    const normalized = normalizePubkey(pubkey ?? "");
-    if (normalized === this.viewerPubkey) {
+  setViewer(viewer) {
+    if (viewer !== null && typeof viewer === "object") {
+      this.#setViewerObject(viewer);
       return;
     }
-    this.viewerPubkey = normalized;
-    this.decisionCache.clear();
+    const normalized = normalizePubkey(/** @type {string} */ (viewer) ?? "");
+    this.#viewerKnows = { follows: false, mutes: false, mutedEvents: false };
+    if (normalized === this.viewerPubkey) {
+      this.#viewer = { pubkey: normalized };
+      return;
+    }
+    this.#switchViewer(normalized);
+    this.#viewer = { pubkey: normalized };
+  }
+
+  /**
+   * The viewer as last given to {@link setViewer}: the BitViewer object
+   * itself, unchanged and uncopied (its `session` included, which BitGate
+   * never reads), or `{ pubkey }` when a key was given. Pass it on to BitFeed
+   * as it is.
+   *
+   * @returns {import('./viewer.js').BitViewer | { pubkey: string }}
+   */
+  get viewer() {
+    return this.#viewer;
+  }
+
+  /** @param {import('./viewer.js').BitViewer} given */
+  #setViewerObject(given) {
+    const read = readViewer(given);
+    if (read.pubkey !== this.viewerPubkey) {
+      this.#switchViewer(read.pubkey);
+    }
+    this.#viewer = given;
+    this.#viewerKnows = {
+      follows: read.follows !== undefined,
+      mutes: read.mutes.pubkeys !== undefined,
+      mutedEvents: read.mutes.events !== undefined,
+    };
+    if (read.follows !== undefined) {
+      this.trust.setContacts(read.follows);
+    }
+    if (read.mutes.pubkeys !== undefined) {
+      this.trust.setMutes(read.mutes.pubkeys);
+    }
+    if (read.mutes.events !== undefined) {
+      this.trust.setMutedEvents(read.mutes.events);
+    }
+  }
+
+  /** @param {string} pubkey - Normalized hex, or "" */
+  #switchViewer(pubkey) {
+    this.viewerPubkey = pubkey;
+    this.#revision += 1;
+    this.#dropAll();
     this.trust.clearViewerState();
     this.overrides.clearOverrides();
-    this.emit("viewer", { pubkey: normalized });
+    this.emit("viewer", { pubkey });
   }
 
   /**
@@ -1176,23 +1641,32 @@ export class GovernanceRuntime extends Emitter {
       reports: this.reports.toRecordMap(),
       trustedMutes: this.mutes.toRecordMap(),
     };
+    // No root means no operator, so no list to wait for.
+    if (this.holdWhileUnread && (this.configuredRoot || this.admin.authority.root)) {
+      const unread = this.admin.unreadLists();
+      if (unread.size) this.cachedSnapshot.unread = unread;
+    }
     return this.cachedSnapshot;
   }
 
   /**
    * The current snapshot fingerprint, computed once per snapshot.
+   *
+   * The operator's lists and roles come in as the fingerprints their store
+   * keeps (computed once per change to them), not as the lists themselves,
+   * so neither a report nor a list change re-hashes a long list here.
    * @returns {string}
    */
   snapshotFingerprint() {
     if (!this.cachedSnapshotFingerprint) {
       const snapshot = this.snapshot();
       const policy = this.policies.policy;
-      this.cachedSnapshotFingerprint = snapshotFingerprint({
-        authority: snapshot.authority,
-        admin: snapshot.admin,
+      this.cachedSnapshotFingerprint = fingerprint({
+        authority: this.admin.authorityFingerprint,
+        admin: this.admin.fingerprint,
         reports: snapshot.reports,
         trustedMutes: snapshot.trustedMutes,
-        policy: { id: policy.id, version: policy.version },
+        policy: { id: policy.id, version: policy.version, layers: this.policies.layersKey },
       });
     }
     return this.cachedSnapshotFingerprint;
@@ -1203,8 +1677,17 @@ export class GovernanceRuntime extends Emitter {
     return {
       blocks: this.trust.blocks,
       mutes: this.trust.mutes,
+      mutedEvents: this.trust.mutedEvents,
       overrides: this.overrides.toMap(),
     };
+  }
+
+  /** Drop every cached decision: this runtime's, and every request cache's as it's next used. */
+  #dropAll() {
+    this.#generation += 1;
+    this.#changes = [];
+    this.#changesFrom = this.#revision;
+    this.decisionCache.clear();
   }
 
   /**
@@ -1217,13 +1700,20 @@ export class GovernanceRuntime extends Emitter {
    */
   invalidateDecisions(targetKeys) {
     // Any change that reaches a decision also invalidates the materialized
-    // snapshot it was derived from.
+    // snapshot it was derived from. Request caches (per viewer, and the one
+    // for the current viewer) drop what read a named target as they're next
+    // used, or everything when no target is named.
+    this.#revision += 1;
     this.cachedSnapshot = null;
     this.cachedSnapshotFingerprint = "";
 
     if (!targetKeys) {
-      this.decisionCache.clear();
+      this.#dropAll();
       return;
+    }
+    this.#changes.push({ revision: this.#revision, targetKeys: [...targetKeys] });
+    if (this.#changes.length > MAX_KEPT_CHANGES) {
+      this.#changesFrom = /** @type {{ revision: number }} */ (this.#changes.shift()).revision;
     }
     const affected = new Set(targetKeys);
     for (const cacheKey of Array.from(this.decisionCache.keys())) {
@@ -1236,14 +1726,227 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * Evaluate one target.
-   * @param {GovernanceTarget} target
-   * @param {Object} [options]
+   * Decide about an item: the one entry point.
+   *
+   * Two forms, told apart by shape:
+   *
+   * - `evaluate({ item, action?, viewer?, profile? })`: what `viewer` may do
+   *   with `item`. `item` is a target, a Nostr event, or a hex key, npub,
+   *   note1 or naddr. `action` (default `"view"`) picks the profile of that
+   *   name when the policy has one, else the default profile (`profile` names
+   *   one outright), and says which axis to read (`axisForAction`). The
+   *   decision keeps all four axes and adds `action` and `axis`.
+   *   Without `viewer`, the runtime's current viewer is used, as always. With
+   *   one (a BitViewer v1 object or a key), the decision is for that person
+   *   and changes nothing in the runtime: its `follows` and `mutes` count for
+   *   the call only, and blocks and overrides apply only when its key is the
+   *   current viewer's. Decisions for a viewer object are cached per object.
+   * - `evaluate(target, { profile?, surface? })`: one target, as before.
+   *
+   * @param {{ item: unknown, action?: string, viewer?: string | import('./viewer.js').BitViewer, profile?: string } | GovernanceTarget} request
+   * @param {Object} [options] - For the target form only
    * @param {string} [options.profile]
    * @param {string} [options.surface]
+   * @returns {GovernanceDecision & { action?: string, axis?: import('@bitgate/core').DecisionAxis, policyLayer?: import('./stores.js').PolicyLayer }}
+   * @throws {TypeError} When the argument is neither form
+   */
+  evaluate(request, options = {}) {
+    if (request !== null && typeof request === "object" && !Array.isArray(request)) {
+      if ("item" in request) {
+        return this.#evaluateRequest(/** @type {any} */ (request));
+      }
+      if ("type" in request) {
+        return this.#evaluateTarget(/** @type {GovernanceTarget} */ (request), options);
+      }
+    }
+    throw new TypeError(
+      'evaluate takes { item, action?, viewer?, profile? } or a target { type: "user" | "event" | "address", … }',
+    );
+  }
+
+  /**
+   * @param {{ item: unknown, action?: unknown, viewer?: unknown, profile?: unknown }} request
+   */
+  #evaluateRequest({ item, action = "view", viewer, profile }) {
+    if (typeof action !== "string" || !action.trim()) {
+      throw new TypeError("evaluate: action must be a non-empty string");
+    }
+    if (profile !== undefined && (typeof profile !== "string" || !profile.trim())) {
+      throw new TypeError("evaluate: profile must be a non-empty string");
+    }
+    const policy = this.policies.policy;
+    const profileName = /** @type {string | undefined} */ (
+      profile ?? (Object.hasOwn(policy.profiles, action) ? action : undefined)
+    );
+    const resolved = resolveProfile(policy, { surface: action, policyProfile: profileName });
+    if (profileName === undefined && !Object.hasOwn(ACTION_AXES, action) && !Object.hasOwn(resolved.actionAxes ?? {}, action)) {
+      // An action that is neither a profile in any layer nor an action the
+      // default profile knows: said once, so the fallback isn't silent.
+      this.#logOnce(
+        "warn",
+        `BitGate: no policy profile is named "${action}" in any layer (pinned, root or default), ` +
+          `so the default profile "${policy.defaultProfile}" decides it.`,
+      );
+    }
+    const axis = axisForAction(action, resolved);
+    const policyLayer = this.policies.layerOf(profileName ?? policy.defaultProfile);
+    const targets = itemTargets(item);
+
+    const key = requestKey(profileName ?? "", action, targets.map(getTargetKey));
+    if (viewer === undefined) {
+      if (!this.#requestCache || !this.#catchUp(this.#requestCache)) {
+        this.#requestCache = { generation: this.#generation, revision: this.#revision, decisions: new RequestDecisions(this.maxCachedDecisions) };
+      }
+      const kept = this.#requestCache.decisions.get(key);
+      if (kept) {
+        this.diagnostics.cacheHits += 1;
+        return kept;
+      }
+      const decisions = targets.map((target) => this.#evaluateTarget(target, { profile: profileName }));
+      const decision = this.#parts.freeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
+      this.#requestCache.decisions.set(key, decision);
+      return decision;
+    }
+
+    const cache = this.#viewerCache(viewer);
+    const cached = cache.decisions.get(key);
+    if (cached) {
+      this.diagnostics.cacheHits += 1;
+      return cached;
+    }
+    const context = {
+      surface: profileName ?? "default",
+      policyProfile: profileName,
+      policy,
+      now: this.now(),
+      snapshotFingerprint: this.snapshotFingerprint(),
+    };
+    const decisions = targets.map((target) => evaluateTarget(target, cache.snapshot, context, cache.viewerState));
+    const decision = this.#parts.freeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
+    this.diagnostics.cacheMisses += 1;
+    cache.decisions.set(key, decision);
+    return decision;
+  }
+
+  /**
+   * Bring a request cache up to date: true when it can be kept, having dropped
+   * the decisions that read a target changed since, false when it must be
+   * rebuilt (a whole drop since, or more changes than `#changes` keeps).
+   * @param {{ generation: number, revision: number, decisions: RequestDecisions }} cache
+   */
+  #catchUp(cache) {
+    if (cache.revision === this.#revision) return true;
+    if (cache.generation !== this.#generation || cache.revision < this.#changesFrom) return false;
+    /** @type {Set<string>} */
+    const changed = new Set();
+    for (const change of this.#changes) {
+      if (change.revision > cache.revision) for (const targetKey of change.targetKeys) changed.add(targetKey);
+    }
+    cache.decisions.drop(changed);
+    cache.revision = this.#revision;
+    return true;
+  }
+
+  /**
+   * Why a decision came out as it did, for the axis an action reads.
+   *
+   * Takes a decision, or a request as {@link evaluate} takes it (`{ item,
+   * action?, viewer?, profile? }`), which is evaluated first. Pure and local:
+   * nothing is fetched. A named `action` reads the axis the decision's own
+   * profile gives it (`actionAxes`). `stale` is true when the last load could
+   * not reach the relays, so the lists behind the decision may be out of date.
+   * `asOf` (unix seconds) is there when the operator's lists come from a saved
+   * copy that no load has replaced this session: when that copy was saved.
+   * `policyLayer` says which policy layer the deciding profile came from:
+   * `"pinned"`, `"root"` or `"default"`.
+   *
+   * @param {any} decisionOrRequest
+   * @param {{ action?: string, axis?: import('@bitgate/core').DecisionAxis, words?: import('@bitgate/core').ExplanationWords }} [options]
+   * @returns {import('@bitgate/core').Explanation & { stale: boolean, asOf?: number, policyLayer?: import('./stores.js').PolicyLayer }}
+   */
+  explain(decisionOrRequest, options = {}) {
+    const decision =
+      decisionOrRequest !== null && typeof decisionOrRequest === "object" && "item" in decisionOrRequest
+        ? this.evaluate(decisionOrRequest)
+        : decisionOrRequest;
+    let axis = options.axis;
+    if (!axis && options.action && decision?.policyProfile && Object.hasOwn(this.policies.policy.profiles, decision.policyProfile)) {
+      axis = axisForAction(options.action, this.policies.policy.profiles[decision.policyProfile]);
+    }
+    const asOf = this.listsAsOf;
+    const policyLayer = decision?.policyLayer;
+    return Object.freeze({
+      ...explain(decision, { ...options, axis }),
+      stale: this.stale === true,
+      ...(asOf === undefined ? {} : { asOf }),
+      ...(policyLayer === undefined ? {} : { policyLayer }),
+    });
+  }
+
+  /**
+   * The snapshot and viewer state for a per-call viewer. A viewer object keeps
+   * its cache until a decision may change; a key string gets a fresh one each
+   * call.
+   *
+   * @param {unknown} viewer
+   */
+  #viewerCache(viewer) {
+    const isObject = viewer !== null && typeof viewer === "object";
+    if (isObject) {
+      const kept = this.#viewerCaches.get(/** @type {object} */ (viewer));
+      if (kept && kept.revision === this.#revision) {
+        return kept;
+      }
+      if (kept && this.#catchUp(kept)) {
+        // Reports, mutes or overrides changed: the snapshot (and, for the
+        // current viewer, the overrides) are read again; the viewer's own
+        // follows and mutes can't have changed without a whole drop.
+        kept.snapshot = { ...this.snapshot(), trust: kept.snapshot.trust };
+        if (kept.current) kept.viewerState = { ...kept.viewerState, overrides: this.overrides.toMap() };
+        return kept;
+      }
+    }
+
+    let read;
+    if (isObject) {
+      read = readViewer(/** @type {any} */ (viewer));
+    } else if (typeof viewer === "string") {
+      read = readViewer(viewer.trim() ? { pubkey: viewer } : {});
+    } else {
+      throw new TypeError("evaluate: viewer must be a BitViewer object or a key");
+    }
+
+    const current = read.pubkey !== "" && read.pubkey === this.viewerPubkey;
+    /** @param {string[] | undefined} given @param {Set<string>} own */
+    const known = (given, own) => (given !== undefined ? new Set(given) : current ? own : new Set());
+    const base = this.snapshot();
+    /** @type {ViewerCache} */
+    const entry = {
+      generation: this.#generation,
+      revision: this.#revision,
+      current,
+      snapshot: { ...base, trust: { contacts: known(read.follows, this.trust.contacts), seeds: this.trust.seeds } },
+      viewerState: {
+        blocks: current ? this.trust.blocks : new Set(),
+        mutes: known(read.mutes.pubkeys, this.trust.mutes),
+        mutedEvents: known(read.mutes.events, this.trust.mutedEvents),
+        overrides: current ? this.overrides.toMap() : new Map(),
+      },
+      decisions: new RequestDecisions(this.maxCachedDecisions),
+    };
+    if (isObject) {
+      this.#viewerCaches.set(/** @type {object} */ (viewer), entry);
+    }
+    return entry;
+  }
+
+  /**
+   * Evaluate one target for the runtime's current viewer, through the cache.
+   * @param {GovernanceTarget} target
+   * @param {{ profile?: string, surface?: string }} [options]
    * @returns {GovernanceDecision}
    */
-  evaluate(target, { profile, surface } = {}) {
+  #evaluateTarget(target, { profile, surface } = {}) {
     const cacheKey = `${profile ?? ""}|${getTargetKey(target)}`;
     const cached = this.decisionCache.get(cacheKey);
     if (cached) {
@@ -1264,10 +1967,13 @@ export class GovernanceRuntime extends Emitter {
       this.viewerState(),
     );
 
+    const layer = this.policies.layerOf(profile ?? this.policies.policy.defaultProfile);
+    if (layer) /** @type {any} */ (decision).policyLayer = layer;
+
     this.diagnostics.cacheMisses += 1;
     // Frozen because the cache hands out the same object to every caller; a
     // consumer mutating a decision would otherwise corrupt later reads.
-    this.decisionCache.set(cacheKey, deepFreeze(decision));
+    this.decisionCache.set(cacheKey, this.#parts.freeze(decision));
 
     if (this.decisionCache.size > this.maxCachedDecisions) {
       // Maps iterate in insertion order, so the first key is the least
@@ -1401,12 +2107,15 @@ export class GovernanceRuntime extends Emitter {
       viewerPubkey: this.viewerPubkey,
       policyId: this.policies.policy.id,
       policyVersion: this.policies.policy.version,
+      policyLayers: this.policies.layers,
       rootFingerprint: this.admin.rootFingerprint,
       adminFingerprint: this.admin.fingerprint,
       trustFingerprint: this.trust.fingerprint,
       activeTargets: this.activeTargets.size,
       stale: this.stale,
       lastLoadedAt: this.lastLoadedAt,
+      savedAt: this.savedAt,
+      listsAsOf: this.listsAsOf,
       signatureVerification: this.verifySignature ? "enabled" : "disabled",
       ...this.diagnostics,
       // Derived from live state, so it is computed after the counters rather
@@ -1426,6 +2135,7 @@ export class GovernanceRuntime extends Emitter {
       return;
     }
     this.destroyed = true;
+    this.#cancelLoadRetry();
 
     for (const subscription of Array.from(this.subscriptions)) {
       subscription.close();

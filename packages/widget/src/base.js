@@ -27,34 +27,65 @@ export function canRegisterElements() {
   return typeof globalThis.HTMLElement === "function" && typeof globalThis.customElements === "object";
 }
 
+/**
+ * The theme tokens every element reads, and their defaults.
+ *
+ * A page themes the elements with `--bitgate-<name>`, set anywhere above them
+ * (`:root { --bitgate-warn: #a16207; }` themes the whole page). The older
+ * `--gov-<name>` still works, set on the element itself. Where both are set,
+ * `--bitgate-*` wins.
+ *
+ * @type {Readonly<Record<"fg"|"muted"|"border"|"surface"|"warn"|"danger"|"radius", string>>}
+ */
+export const THEME_DEFAULTS = Object.freeze({
+  fg: "currentColor",
+  muted: "color-mix(in srgb, currentColor 60%, transparent)",
+  border: "color-mix(in srgb, currentColor 20%, transparent)",
+  surface: "color-mix(in srgb, canvas 96%, currentColor)",
+  warn: "#b45309",
+  danger: "#b91c1c",
+  radius: "8px",
+});
+
+/**
+ * The CSS value of a theme token: `--bitgate-<name>`, else `--gov-<name>`,
+ * which `:host` sets to the default.
+ *
+ * `--bitgate-*` is never set on `:host`. If it were, it would shadow the
+ * page's value the way `--gov-*` does, and only a rule on the element itself
+ * could change it.
+ *
+ * @param {keyof typeof THEME_DEFAULTS} name
+ * @returns {string}
+ */
+export function themeVar(name) {
+  return `var(--bitgate-${name}, var(--gov-${name}))`;
+}
+
 /** Base styles shared by every element, scoped inside each shadow root. */
 export const BASE_STYLES = `
   :host {
-    --gov-fg: currentColor;
-    --gov-muted: color-mix(in srgb, currentColor 60%, transparent);
-    --gov-border: color-mix(in srgb, currentColor 20%, transparent);
-    --gov-surface: color-mix(in srgb, canvas 96%, currentColor);
-    --gov-warn: #b45309;
-    --gov-danger: #b91c1c;
-    --gov-radius: 8px;
+${Object.entries(THEME_DEFAULTS)
+  .map(([name, value]) => `    --gov-${name}: ${value};`)
+  .join("\n")}
     display: block;
-    color: var(--gov-fg);
+    color: ${themeVar("fg")};
     font: inherit;
   }
   :host([hidden]) { display: none; }
   button {
     font: inherit;
     color: inherit;
-    background: var(--gov-surface);
-    border: 1px solid var(--gov-border);
-    border-radius: var(--gov-radius);
+    background: ${themeVar("surface")};
+    border: 1px solid ${themeVar("border")};
+    border-radius: ${themeVar("radius")};
     padding: 0.4em 0.8em;
     cursor: pointer;
   }
-  button:hover:not(:disabled) { border-color: var(--gov-fg); }
+  button:hover:not(:disabled) { border-color: ${themeVar("fg")}; }
   button:disabled { opacity: 0.5; cursor: not-allowed; }
   .reason {
-    color: var(--gov-muted);
+    color: ${themeVar("muted")};
     font-size: 0.875em;
   }
   .row { display: flex; gap: 0.5em; align-items: center; flex-wrap: wrap; }

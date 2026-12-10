@@ -1,0 +1,43 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (the package version) runs the whole gate, builds the
+# release files (scripts/build-release.mjs) and attaches them to a DRAFT
+# GitHub Release. Nothing is public until a person reads the draft and
+# publishes it (docs/releasing.md). Nothing goes to npm.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:types
+      - run: npm run build:standalone
+      - run: npm run check:consumer
+      # Builds both bundles from this commit and packs them; refuses a tag
+      # that isn't the package version.
+      - run: node scripts/build-release.mjs --tag "$GITHUB_REF_NAME"
+      # The files just packed, checked as a downloader would use them:
+      # sums, unpacked, manifests, Node, and every page in Chrome, the
+      # definition of done included.
+      - run: node scripts/check-release.mjs --dir release
+      - name: Draft the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.tar.gz release/SHA256SUMS \
+            --draft --verify-tag \
+            --title "BitGate ${GITHUB_REF_NAME#v}" \
+            --notes-file release/NOTES.md

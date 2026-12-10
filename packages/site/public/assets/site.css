@@ -146,6 +146,12 @@ a:hover { text-decoration: underline; }
   max-width: 500px;
   margin: 0 0 30px;
 }
+.hero p.also {
+  color: var(--muted);
+  font-size: 14.5px;
+  max-width: 500px;
+  margin: -14px 0 28px;
+}
 .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
 .btn {
   display: inline-flex;

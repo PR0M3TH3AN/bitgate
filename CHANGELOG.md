@@ -7,6 +7,481 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: the snapshot fingerprint is built from the stores' fingerprints
+
+- **The value of `snapshotFingerprint` in the runtime's decisions changes.**
+  It now takes the operator's lists and roles as the fingerprints the admin
+  store keeps (`admin.fingerprint`, `admin.authorityFingerprint`), computed
+  once per change to them, instead of hashing the lists themselves. Nothing
+  released holds the old value. Core's `snapshotFingerprint()` is
+  unchanged, as is `createSnapshotFingerprinter()`, which the runtime no
+  longer uses.
+- With a 20,000-entry list, a list change costs 72–170 ms in all (the
+  store's change and the first decision after it), down from 115–228 ms.
+  The first decision after it takes 1–3 ms, down from 82–152 ms. A report
+  costs what it did after the previous change: a few milliseconds.
+- **Fixed:** the admin store's fingerprint covered the entries but not who
+  contributed them, so a second admin denying or allowing an account already
+  on a list announced no change. Decisions then kept stale `blockedBy` and
+  `allowedBy` (in exposed evidence) and a stale `community-user-deny`
+  source. Effects were never affected, as the entries themselves were
+  covered. The fingerprint now covers the contributor maps the evaluator
+  reads, hashed in their own order, which those fields show.
+- The admin store's fingerprint is plain JSON of `serializeAdminState`
+  (already sorted) rather than canonical JSON, which costs a fraction on a
+  long list. Its value changes too.
+
+### Changed: cached decisions share their common parts
+
+- Most decisions in a feed say the same thing on each axis ("allow",
+  "normal") with empty evidence, and each cached decision held its own copy
+  of those parts. Equal parts (the same JSON, and the same prototypes for
+  their category maps) now share one frozen object: `ranking`, `visibility`,
+  `interaction`, `transaction`, `reasons` and `evidence`. Parts over 512
+  characters aren't shared, and at most 4,096 distinct parts are kept per
+  runtime.
+- In a room of 1,000 items × 200 viewers, a cached decision went from
+  1,386 to 470 bytes: 264 MB to 90 MB for the room. CPU time for the first
+  pass went down about 6% (median of five, 1,514 to 1,429 ms for
+  60 viewers), from freezing and collecting less.
+- Decisions were already deep-frozen, so nothing a caller can do with one
+  changes. The one visible difference: two decisions' equal parts may now
+  be the same object (`a.visibility === b.visibility`).
+### Changed: a report no longer re-fingerprints the operator's lists
+
+- Every decision names the snapshot it was made from (`snapshotFingerprint`),
+  and every change made the runtime fingerprint the whole snapshot again,
+  the operator's lists included. With a 20,000-entry list that took
+  90–300 ms on the first decision after any report.
+- The lists come first in the fingerprint's canonical string, so the hash's
+  state after them is now kept while the same lists come back. A report now
+  costs the reports alone: the first decision after one went from 157–304 ms
+  to 3–11 ms on the same machine. A change to the lists still costs a full
+  fingerprint.
+- The value is exactly what it was: tests compare it with
+  `snapshotFingerprint` through reports, mute lists, list and role changes,
+  and with objects shared between parts.
+- New in `@bitgate/core`: `createSnapshotFingerprinter()`, which returns a
+  `snapshotFingerprint` that keeps the lists' hash this way, for a caller
+  fingerprinting snapshot after snapshot.
+- `scripts/scale-cost.mjs`: adding a list entry now sends the old entries
+  plus one, as a newer copy of a list replaces it whole. Before, the case
+  replaced the 20,000-entry list with a one-entry list. Updates also time
+  the first decision after the change on its own.
+
+### Changed: a report recomputes only the decisions it touches, for every viewer
+
+- A report, a trusted mute list or an override names the targets it touches,
+  and the runtime already dropped only those from its own decision cache. The
+  request caches (one per viewer object passed to `evaluate({ item, viewer })`,
+  and the one for calls without a viewer) now do the same: they drop the
+  decisions that read a named target as they are next used and keep the
+  rest. Before, every such change dropped them whole.
+- In a room of 1,000 items and 200 viewers, one report about one item now
+  recomputes 200 decisions instead of 200,000. Re-judging the room after it
+  went from 3.4 s to 0.6 s on the same machine.
+- A change to the operator's lists, the policy, the trust graph or the
+  current viewer still drops everything.
+- New `scripts/scale-cost.mjs` measures a big room four ways: the room, a
+  20,000-entry operator list, the cache's memory over a long session, and
+  what one change recomputes. It counts decisions computed as well as timing
+  them.
+
+### Added: the definition of done, checked against the release files
+
+- `npm run check:release` checks release files as a downloader would use them:
+  `SHA256SUMS`, the unpacked archives and their manifests, a decision in Node
+  from the standalone file, and every `check:browser` page in Chrome against
+  the unpacked files. `--dir` checks files already there, such as a download.
+  The release workflow now runs it on the files it attaches.
+- A new `check:browser` page, `dod.html`, is the definition of done: the
+  drop-in file, given a viewer, an item and an action, decides on the right
+  axis, gives the same answer every time and for every form of the item,
+  counts the viewer's own mutes for that viewer only, and explains why.
+- `check:browser` takes `BITGATE_WIDGET_DIR` and `BITGATE_STANDALONE_DIR` to
+  check bundles other than the ones in `packages/*/dist`.
+
+### Fixed: the one-script page works
+
+- The built widget `bitgate.js` now defines every element as it loads, as
+  the README, the widget README and the site's docs page already said. Before,
+  a page with only the script tag and the markup defined nothing, and nothing
+  happened. The bundle is built from a new entry, `packages/widget/src/browser.js`.
+- The npm import (`@bitgate/widget`) still defines nothing until
+  `defineBitGateElements()` is called. That call stays, and is harmless after
+  the bundle has loaded.
+- `npm run check:browser` loads a page with only the script tag and the markup,
+  and checks the elements are defined and the provider starts.
+
+### Added: a BitLogin + BitGate example
+
+- `examples/bitlogin`: a static page and a dependency-free `connect.js` that
+  keeps `<bitgate-provider>` in step with BitLogin's `<bitlogin-auth>`.
+  Sign-in and a session restored on reload make that person the viewer and
+  signer; sign-out leaves nobody, and a sign-out during a slow sign-in wins.
+  It signs through the element, not `window.nostr`. BitLogin's public API
+  only.
+- Tested against a real runtime, and in Chrome with a real
+  `<bitgate-provider>` (`check:browser`, `bitlogin.html`).
+
+### Added: downloadable release files
+
+- `npm run build:release` packs each browser bundle with its map and
+  `bitgate.json` into `bitgate-widget-<version>.tar.gz` and
+  `bitgate-standalone-<version>.tar.gz`, plus `SHA256SUMS`. The same commit
+  gives the same bytes: fixed archive metadata and a fixed gzip header.
+- Pushing a `vX.Y.Z` tag runs the whole gate and attaches those files to a
+  draft GitHub Release (`.github/workflows/release.yml`). A person publishes
+  it. Nothing goes to npm.
+- `docs/releasing.md`: what a release holds, how to check one, how one is made.
+
+### Added: `--bitgate-*` theme tokens for the elements
+
+- `--bitgate-fg`, `-muted`, `-border`, `-surface`, `-warn`, `-danger` and
+  `-radius`, set anywhere above the elements (`:root` themes a whole page).
+  The defaults are unchanged, so a page that sets nothing looks the same.
+- The older `--gov-*` names still work, set on the element itself.
+  Where both are set, `--bitgate-*` wins.
+- `THEME_DEFAULTS` and `themeVar(name)` are exported from the widget.
+- `npm run check:browser` checks the cascade in Chrome: the defaults,
+  `--gov-*` on an element, and `--bitgate-*` on the page root.
+
+### Added: version and integrity metadata for the browser bundles
+
+- `VERSION` and `BUILD` are exported from `@bitgate/core`, the widget bundle
+  and the standalone bundle. `BUILD` names the commit a bundle was built from
+  (with `-dirty` for uncommitted changes) and is `null` from source or npm.
+  Nothing is put on `window`.
+- Each bundle starts with a banner such as `BitGate 0.1.0 (abc1234)`.
+- Each build writes `dist/bitgate.json`: name, version, build, and each
+  file's size and sha384 `integrity`. Builds are reproducible: the same
+  commit gives the same hashes.
+- `npm run check:browser` loads both bundles under an import map carrying
+  those hashes, checks `VERSION` and `BUILD`, and checks that a changed copy
+  is refused.
+- Docs: "Pinning a vendored copy" in the integration guide.
+
+### Decided: application-wide lists have no entry cap
+
+- A reader reads every entry of an operator's or moderator's list, however
+  many: refusing a long block list would unblock everyone on it, and reading
+  only the first N would drop arbitrary entries. Pinned by
+  `tests/performance/large-operator-list.test.js` (20,000 entries, all read).
+- `bitgate lists add` warns when a list would grow past 64 KiB, the size many
+  relays refuse, and `--json` reports `sizeBytes`.
+
+### Added: `bitgate policy show`, and how a policy is found
+
+- `bitgate policy show --operator <npub> [--namespace …]` reads a named
+  publisher's policy, checked as a reader would (their signature only, none
+  dated more than ten minutes ahead, the newest wins with ties to the smallest
+  id, an invalid newest copy reported as unreadable), and prints it to read
+  or copy. `--json` prints the whole report. Read-only, no key.
+- Decided and documented: a policy is found by naming who published it. No
+  directory, registry or search (`docs/governance-lists.md`, "Finding a
+  policy").
+
+### Housekeeping: the original plan moves to docs/history
+
+- `Nostr Governance Extraction and Multi-App Integration Plan.md` moves from
+  the repository root to `docs/history/extraction-plan.md`, unchanged apart
+  from a note on top saying it's history and pointing at the checkpoints, the
+  TODO and the integration guide.
+- `docs/checkpoints.md` called the licence GPL-3.0-or-later; it has been MIT
+  since 2026-11-21, and now says so.
+
+### Site: the gates beyond moderation
+
+- The home page keeps its moderation-first title and eyebrow, and adds one
+  line under the lead naming an access gate and a transaction gate, linked to
+  `examples/access-gate.mjs` and `examples/transaction-gate.mjs`.
+
+### Docs: BitGate as a policy engine
+
+- The README now leads with the general framing (what is permitted, given an
+  actor, an object, a surface and evidence) and a "Not just moderation"
+  section with two runnable examples that aren't moderation:
+  `examples/access-gate.mjs` (a members-only thread) and
+  `examples/transaction-gate.mjs` (tips held on scam reports), pinned by
+  `tests/policy-examples.test.js`.
+
+### Added: when lists disagree, explain() says so
+
+- New reason `allow-overruled`: a note on a decision where a block and an
+  allow both reach the target. The block still wins. `explain().text` adds
+  "an allow list also names it, and the block wins", and `<bitgate-status>`
+  lists it. The veil's own line is unchanged (it shows the block).
+- Evidence gains `blockedBy` and `allowedBy` (the actors whose lists are on
+  each side), present only in that case and empty unless the profile sets
+  `exposeEvidence`.
+
+### Changed: same-second copies of a list tie to the lowest id on live events too
+
+- A load already took the lowest id. Live events (`ingestEvent`) now do too,
+  instead of keeping whichever copy arrived last: each list carries the
+  `eventId` it came from, saved copies included. Only an operator publishing
+  two different copies of one list in the same second sees a difference.
+
+### Tests: ambiguous evidence
+
+- `packages/runtime/test/ambiguous-evidence.test.js` pins what happens when
+  signed signals about one target disagree or repeat: a block beats an allow
+  or silence, a report seen twice counts once, two same-second copies of a
+  list load as the lowest id whatever the relay order, and a report about an
+  id that no longer resolves stands on the id. Documented in the integration
+  guide, "When signals disagree or repeat".
+
+### Added: a real-browser check of both `bitgate.js` files
+
+- `npm run check:browser` serves plain HTML pages from 127.0.0.1 and loads
+  them in headless Chrome, with no bundler and no network:
+  - the standalone engine decides a root's block and `explain()`s it;
+  - the drop-in elements register, and `<bitgate-veil>` hides (content not
+    laid out), reveals with Show anyway and fires `bitgate:revealed`, blurs a
+    restrict, withholds Show anyway with a reason line where overrides are
+    off, and holds while the lists are unread.
+  Any page error, or any request leaving the page's origin, fails it. CI runs
+  it. It adds `playwright-core` as a dev dependency (no browser download).
+- `docs/effects.md` named the veil's event `revealed`; it is
+  `bitgate:revealed`.
+
+### Fixed: runtime's published types no longer need Node's typings
+
+- `createRelayTransport`'s `WebSocketImpl` option was typed `typeof WebSocket`,
+  which the published `.d.ts` spelled out through `undici-types`. A
+  TypeScript application without `@types/node` failed to type-check against
+  `@bitgate/runtime`. It is now a small `RelaySocketConstructor` type naming
+  only what the transport uses; a browser's `WebSocket`, Node's and `ws` all
+  fit.
+
+### Added: a clean-consumer check
+
+- `npm run check:consumer` packs every public package, installs the tarballs
+  into a fresh project outside the repository, imports every `exports` path
+  (each must resolve inside that project), runs a signed round trip through
+  `createBitGate` and `verifyEvent`, type-checks a TypeScript file against
+  the shipped `.d.ts` files, and imports the standalone `bitgate.js` by a
+  relative path. CI runs it.
+
+### Changed: Show anyway follows the profile
+
+- `decision.visibility.overridable` is now set from the profile's
+  `allowViewerOverride` and the deployment's `enforcement.allowOverrides`.
+  It used to be always `true`.
+- `<bitgate-veil>` offers Show anyway on a `restrict` or a `hide` only when
+  `overridable` is true, and never on a `deny`. Where it's withheld, the veil
+  still says why in one line from `explain()`; `veil.explainWords` words it.
+  On profiles that leave overrides on (the default), nothing changes.
+
+### Added: the root's policy is saved with its lists
+
+- `persist()` saves the root's policy with the operator's lists, along with
+  which copy it was; `hydrate()` restores it at any age. An offline visit now
+  decides with the operator's rules as well as the operator's lists, instead
+  of the application's default.
+- Only the configured root's copy is restored, it is checked as a fresh
+  document would be, and it never replaces a newer copy already seen. A newer
+  copy from a load replaces it.
+- Documented: a policy has no expiry, and revocation is replacement (deletion
+  requests are not read). `docs/governance-lists.md`, "Expiry, revocation,
+  caching and offline".
+
+### Docs: what each effect means for a visitor
+
+- New `docs/effects.md`: every step of the four axes (downrank; warn,
+  restrict, hide, deny; require-explicit-action and deny for interaction;
+  require-review and deny for transaction), what a visitor sees, and whether
+  `<bitgate-veil>` or the application carries it out. Linked from ADR 0001,
+  the integration guide, the README and the docs page.
+
+### Changed: policies layer per profile
+
+- A runtime's three policies (pinned with `setLocalPolicy`, the root's, and
+  the application's default) now combine per profile: for each profile, the
+  first layer that has it decides, and its profile is taken whole. Before,
+  the first policy present decided for every profile. ADR 0001 has a new
+  section, "Across policies".
+- Decisions carry `policyLayer` (`"pinned"`, `"root"` or `"default"`), as does
+  `explain()`; `describe().policyLayers` maps every profile to its layer. The
+  snapshot fingerprint covers every layer.
+- An action that is neither a profile in any layer nor an action the default
+  profile knows logs one console warning naming it, then the default profile
+  decides. A logger with no `warn` gets it on `info`.
+
+### Added: how old a saved copy is, and a quiet retry
+
+- **A saved copy is used at any age.** Decisions don't change with it.
+  `runtime.savedAt` (also in `describe()`) gives when the saved copies read
+  back were saved: `{ lists, viewer }`, unix seconds or `null`.
+- **`explain().asOf`** says when the saved copy the operator's lists come from
+  was saved, while no load has replaced it this session.
+- **A failed load is retried quietly,** and so is one that finished with a
+  list unread because too few relays answered, with or without a saved copy:
+  at 5 s, 30 s and 2 min, then every 5 min, until every list is read. A first
+  visit while relays are down recovers by itself; the veil's Retry button
+  still tries at once. Each retry
+  emits `load-retried` (`{ attempt, ok }`). A load the application starts
+  replaces the pending retry, `destroy()` stops it, and `loadRetryDelays`
+  sets the delays (`[]` for none).
+- What a visitor sees doesn't change. How fresh the viewer object is stays the
+  application's call, as in BitFeed.
+
+### Added: the `bitgate/1` policy document, written down
+
+- `docs/governance-lists.md` has a new section, "Policy documents
+  (`bitgate/1`)": the `d`, which copy is the policy, every content field with
+  its default, and what refuses the whole document.
+- `vectors/governance-lists/policies.json` (generated by
+  `scripts/build-policy-vectors.mjs`, checked by `npm test`) holds 18 decode
+  cases and 8 cases of choosing the copy in force.
+
+### Changed: one rule for a policy document, however it arrives
+
+- `ingestEvent` now takes a policy document by the loader's rules: only this
+  deployment's namespace, only `v1`, only the root, and never an older copy
+  than one already seen. The newest copy is the policy even when it can't be
+  read, so an older copy is not used in its place. `policy-rejected` says why:
+  `other-namespace`, `unknown-version`, `not-root`, `older` or `invalid`.
+- `decodePolicy` refuses an event whose `scope` tag says anything but
+  `policy`, as the list readers already did.
+- `ingestEvent` follows the loader's rules for roles and lists too: it reads
+  them only under this deployment's namespace and `v1`, and an older role
+  document never replaces a newer one. `rejected` says why:
+  `other-namespace`, `unknown-version` or `older`.
+
+### Added: BitVid's verdict ↔ the canonical decision
+
+- **`fromBitvidModeration(moderation)`** in `@bitgate/bitvid-compat` reads
+  BitVid's `video.moderation` as a canonical decision and returns
+  `{ decision, rest }`. Nothing is lost: `toBitvidModeration(decision,
+  { rest })` gives back the same object. `rest` keeps only what no decision has
+  a place for (`BITVID_UNMAPPED_FIELDS`: display names, report times, the raw
+  summary, when "show anyway" was chosen). BitVid's `original` state, from
+  before "show anyway", is rebuilt from the effects each reason asked for.
+- **`toBitvidModeration(decision)`** shows any decision with BitVid's fields.
+  BitVid can't tell `deny` from `hide`, an interaction deny from blocking
+  autoplay, or show a transaction. Causes it has no name for (an operator's
+  block, for one) show as `hidden`, with the canonical reason id as the hide
+  reason. It never shows a decision less strictly than it is.
+- `docs/legacy-mapping.md` has the field-by-field table.
+
+### Changed: held while the operator's lists are unread (on by default)
+
+- **Not knowing is not allowing.** While an operator list that could hide
+  something is unread, that thing is held: not shown, no replies, no payment
+  (`UNREAD_LISTS_EFFECTS`). The reason is the new `lists-unread`, with category
+  `block-list`, or `allow-list` in allowlist mode, where it replaces
+  `allowlist-miss` until the allow list is read. The operator's own items
+  (protected) and those explicitly allowed are not held. A known block stands
+  on its own.
+- **Read** means the root's copy was found and can be read, even empty, or
+  known empty: two or more relays answered and none had the root's copy. That
+  case logs once, in the words BitFeed uses: "No block list published for
+  npub… (2 relays answered); showing everyone. Publish one with
+  `bitgate lists new`." ("(known from an earlier load)" when only a saved
+  answer says so. A count shows only at two or more relays, since one answer
+  never makes a list known empty.) It holds when no relay answered, one
+  did, a copy the root signed can't be parsed, a copy the root signed is dated
+  more than ten minutes ahead, or the list is someone else's under the same
+  name. A copy that fails the signature check is ignored before anything else
+  is decided, as BitFeed does: only the operator's own copies count.
+- **`runtime.listsState`**: `"waiting"`, `"read"` or `"unreachable"`. The last
+  is set once a load ends, within the relay time limit, with a list unread.
+- **`<bitgate-veil>`** shows a held item as one line, "Waiting for the
+  operator's block list", with no blank space. After the time limit it shows
+  "Couldn't reach the operator's block list" and a Retry button.
+  `DEFAULT_HELD_TEXT` and `veil.heldText` set the wording.
+- **Payment** is closed while unread. A profile's `unreadLists` sets the
+  effects; leaving `transaction` out keeps payment open.
+- **Saved copies** record which lists were read, a known-empty answer included,
+  so the next load is instant. With relays down and a saved copy, nothing
+  waits (`explain(…).stale`). A copy saved by an earlier release records none,
+  so it waits for one load.
+- **No signature check:** the lists can't be read, so everything waits, and the
+  console names `verifySignature`.
+- **Transports:** `list` takes `onAnswer(relay)`, called for each relay that
+  sends EOSE. The relay transport calls it. `createMemoryTransport(events,
+  { answers })` answers as that many relays (default 2).
+- `admin.setContributions(list)` counts as every list read.
+  `createBitGate({ holdWhileUnread: false })` turns holding off.
+- Reports and mutes hold nothing: counts start at zero.
+- **BitFeed's input names.** The pure `resolveListsRead(events, { signer,
+  namespace, now, isVerified, relaysAnswered, knownEmpty })` and
+  `knownEmptyNotices(read)` in `@bitgate/nostr` take the facts BitFeed's
+  `resolveAccess` takes, under the same names. `knownEmpty` holds
+  `"<signer-hex>:<d>"` pairs. A real copy replaces one, and a copy dated ahead
+  holds even over one. The runtime counts EOSE itself and keeps its pairs
+  (`runtime.knownEmpty`) in its saved copy.
+
+### Added — `explain`: why a decision came out as it did
+
+- **`explain(decision, { action?, axis?, words? })`** (`@bitgate/core`) and
+  **`runtime.explain(decisionOrRequest, …)`** answer "why was this hidden?",
+  "why can't I reply?" and "why is checkout disabled?" for the axis an action
+  reads. The answer holds `effect`, `governed`, `causes` (the reasons that
+  asked for this effect or stronger), `softened` (a viewer's override, a
+  surface that blurs rather than hides), `notes` (every other reason) and a
+  default English `text`. The runtime's version also says `stale` when the
+  last load could not reach the relays, and uses the profile's `actionAxes`.
+- Pure and local: it reads only the decision and fetches nothing.
+- **Reasons carry `effects`**, the effects each asked for per axis, set where
+  the evaluator applies them and merged by ladder maximum when reasons are
+  combined (`mergeReasons`). Additive: no reason id changed.
+- **`EXPLANATION_WORDS`**: the default wording, frozen, with a phrase for every
+  reason id. It is not part of the stable contract: pass `words` to replace any
+  phrase.
+
+### Added — one entry point: `evaluate({ item, action, viewer })`
+
+- **`runtime.evaluate({ item, action?, viewer?, profile? })`** (`@bitgate/runtime`)
+  decides about an item for an action. `item` is a signed Nostr event (its
+  note, its author and, for an addressable kind, its address, combined by the
+  ladder maximum), a target, or a hex key, npub, note1 or naddr. `action`
+  (default `view`) picks the profile of that name when the policy has one. The
+  decision keeps all four axes and adds `action` and `axis`.
+- **`ACTION_AXES`** (`@bitgate/core`, frozen): `view` → visibility; `reply`,
+  `react`, `repost`, `quote` → interaction; `buy`, `zap`, `tip` → transaction;
+  anything else → visibility. `axisForAction`, `DECISION_AXES`. A profile may
+  override it per action with `actionAxes`, checked when the policy is loaded.
+- **A viewer per call** (BitViewer v1 or a key) decides for that person and
+  changes nothing in the runtime; blocks and overrides apply only when it is
+  the current viewer.
+- **Cached per viewer object** (a `WeakMap` on the object passed): a feed that
+  reuses one object for a page reuses its decisions; a new object starts
+  fresh. Calls without a viewer are cached too. Any change to state drops
+  both. Measured with `scripts/evaluate-cost.mjs` (500 notes): see the PR.
+- The forms are told apart by shape: `item` is this one, `type` is
+  `evaluate(target, { profile })`, which works as before; anything else is a
+  `TypeError` naming both.
+
+### Added — `setViewer` takes the shared viewer object (BitViewer v1)
+
+- **`runtime.setViewer(viewer)`** (`@bitgate/runtime`) takes the BitViewer v1
+  object agreed with BitFeed, `{ pubkey?, relays?, follows?, interests?,
+  mutes?: { pubkeys?, hashtags?, events?, words? }, session? }`, as well as a hex
+  key, which works as before. BitGate uses `pubkey` (hex or npub), `follows`
+  (the trust graph), and `mutes.pubkeys` and `mutes.events` (the `viewer-mute`
+  reason). It carries `relays`, `interests`, `mutes.hashtags` and `mutes.words`
+  without using them, and never reads `session`. A missing field is not known
+  and the cache may fill it; an empty array is known empty and wins over the
+  cache. A field of the wrong type is refused with a `TypeError`.
+- **`runtime.viewer`** returns the object as given, so it passes on to BitFeed
+  unchanged; **`readViewer`** reads one without a runtime.
+- **A viewer can mute a note:** `ViewerState.mutedEvents` (`@bitgate/core`) and
+  `TrustGraphStore.setMutedEvents` give an event target the `viewer-mute`
+  reason, as a muted author already did. It is kept with the viewer's other
+  mutes in the local cache.
+- The reference for the object is BitFeed's `docs/nostr.md`.
+
+### Docs — pages opened from disk
+
+- The README, the integration guide ("Common mistakes") and the site's docs
+  page now say that `bitgate.js` needs a served page: Chrome and Safari refuse
+  ES modules on `file://`, while Firefox loads them from the page's own folder
+  or below. They name a local server (`python3 -m http.server`, or
+  `npm run dev:site` in this repository). Checked in Chrome 158, Firefox 161 and
+  WebKit.
+
 ### Fixed — a relay answering first can no longer hide a list; each signature is checked once
 
 - **The relay transport sets a copy aside as a repeat only when all seven

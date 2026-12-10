@@ -13,6 +13,11 @@ Copy `packages/widget/dist/bitgate.js` (and its `.map`) onto your own origin.
 The bundle is deliberately not committed: build it from reviewed source rather
 than trusting a prebuilt minified blob for a moderation widget.
 
+The build also writes `dist/bitgate.json`: the version, the commit it was built
+from, and each file's sha384 integrity hash. The bundle exports `VERSION` and
+`BUILD`. To pin your copy with `integrity`, see the integration guide, "Pinning
+a vendored copy".
+
 ## The one-element version
 
 ```html
@@ -57,6 +62,10 @@ const provider = document.querySelector("bitgate-provider");
 await provider.ready;
 await provider.useSigner(window.nostr);
 ```
+
+For sign-in, restored sessions and sign-out together, see
+[`examples/bitlogin`](../../examples/bitlogin): its `connect.js` keeps the
+provider in step with `<bitlogin-auth>`.
 
 Await `ready` rather than listening for `bitgate:ready` — the event fires during
 element upgrade, which is before a script that runs after parsing could attach a
@@ -161,8 +170,30 @@ button teaches nothing about the authority model. The command layer enforces
 the same check independently — the UI is an explanation, never the gate.
 
 **Styling is yours.** Elements expose `part` attributes and inherit `color` and
-`font` from the host. Override the CSS custom properties (`--gov-fg`,
-`--gov-surface`, `--gov-warn`, `--gov-danger`, `--gov-radius`) or target parts:
+`font` from the host. Set the theme tokens anywhere above the elements, once
+for the whole page:
+
+```css
+:root {
+  --bitgate-warn: #a16207;
+  --bitgate-radius: 4px;
+}
+```
+
+| Token | Default | Used for |
+| --- | --- | --- |
+| `--bitgate-fg` | `currentColor` | text, and a button's border on hover |
+| `--bitgate-muted` | `currentColor` at 60% | reason lines |
+| `--bitgate-border` | `currentColor` at 20% | button and table borders |
+| `--bitgate-surface` | the canvas, 4% toward `currentColor` | button background |
+| `--bitgate-warn` | `#b45309` | warnings, and "showing cached state" |
+| `--bitgate-danger` | `#b91c1c` | reserved for errors |
+| `--bitgate-radius` | `8px` | button corners |
+
+The older `--gov-*` names still work, but only set on the element itself
+(`bitgate-veil { --gov-warn: … }`), because each element sets its own `--gov-*`
+defaults. Where both are set, `--bitgate-*` wins. `THEME_DEFAULTS` and
+`themeVar(name)` are exported for elements of your own. Or target parts:
 
 ```css
 bitgate-veil::part(veil) { border: 1px solid red; }
@@ -170,6 +201,12 @@ bitgate-veil::part(veil) { border: 1px solid red; }
 
 ## Environment
 
+**The built `bitgate.js` defines every element as it loads,** so a page needs
+only the script tag and the markup. The npm import (`@bitgate/widget`) defines
+nothing until you call `defineBitGateElements()`, so importing it has no side
+effects.
+
 `defineBitGateElements()` is safe to call repeatedly and safe to import in
 Node — registration is a no-op without a DOM, so a server-rendering host can
-import the helpers without guarding.
+import the helpers without guarding. A name already defined, by an earlier call
+or by your own page first, is left as it is.

@@ -20,7 +20,9 @@
  *   | "allowlist-miss"
  *   | "protected-target"
  *   | "surface-policy-bypass"
- *   | "policy-disabled"} ReasonId
+ *   | "policy-disabled"
+ *   | "lists-unread"
+ *   | "allow-overruled"} ReasonId
  */
 
 /**
@@ -43,6 +45,8 @@ export const REASON_IDS = Object.freeze([
   "protected-target",
   "surface-policy-bypass",
   "policy-disabled",
+  "lists-unread",
+  "allow-overruled",
 ]);
 
 const REASON_ID_SET = new Set(REASON_IDS);
@@ -54,6 +58,7 @@ const REASON_ID_SET = new Set(REASON_IDS);
  * @property {number} [count] - Observed count that produced the reason
  * @property {number} [threshold] - Threshold the count was compared against
  * @property {string} [source] - Opaque origin marker (e.g. a curator pubkey)
+ * @property {import('./policy.js').DimensionEffects} [effects] - The effects this reason asked for, per axis; absent when it changed nothing by itself
  */
 
 /**
@@ -100,6 +105,15 @@ export function createReason(id, detail = {}) {
 }
 
 /**
+ * The key two reasons share when they are the same reason.
+ * @param {GovernanceReason} reason
+ * @returns {string}
+ */
+export function reasonKey(reason) {
+  return `${reason.id}|${reason.category ?? ""}|${reason.threshold ?? ""}`;
+}
+
+/**
  * Deduplicate reasons, preserving first-seen order.
  *
  * Two reasons are the same when their identifier, category, and threshold all
@@ -117,7 +131,7 @@ export function dedupeReasons(reasons) {
     if (!reason || !isReasonId(reason.id)) {
       continue;
     }
-    const key = `${reason.id}|${reason.category ?? ""}|${reason.threshold ?? ""}`;
+    const key = reasonKey(reason);
     const existing = byKey.get(key);
     if (!existing) {
       byKey.set(key, { ...reason });

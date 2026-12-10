@@ -16,7 +16,7 @@
 /**
  * @typedef {Object} SubscriptionHandlers
  * @property {(event: NostrEvent) => void} [onEvent]
- * @property {() => void} [onEose]
+ * @property {(relay?: string) => void} [onEose] - `relay` names the relay that answered, where the transport knows it
  * @property {(error: unknown) => void} [onError]
  */
 
@@ -29,6 +29,11 @@
  * @property {string[]} [relays] - Query only these relays, connecting if needed.
  *   This is what makes outbox-model fetching possible: a contact's mute list
  *   lives on their write relays, not on this deployment's.
+ * @property {(relay: string) => void} [onAnswer] - Called once for each relay
+ *   that answers with an end of stored results (EOSE). This is how BitGate
+ *   tells "two relays answered and none has the list" (known empty) from "no
+ *   relay answered". A transport that never calls it leaves the operator's
+ *   unpublished lists unread, so strangers stay held.
  */
 
 /**
@@ -137,10 +142,15 @@ export function createMemoryStorage() {
  * Filters support the subset the stores actually use: kinds, authors, #d, #e,
  * #p, and #a.
  *
+ * The store answers `list` as `answers` stand-in relays would (default 2, as
+ * many as it takes to call a list known empty); `answers: 0` is a store no
+ * relay answers from, `1` a single relay.
+ *
  * @param {NostrEvent[]} [events]
+ * @param {{ answers?: number }} [options]
  * @returns {GovernanceTransport & { events: NostrEvent[], published: NostrEvent[], deliver: (event: NostrEvent) => void }}
  */
-export function createMemoryTransport(events = []) {
+export function createMemoryTransport(events = [], { answers = 2 } = {}) {
   /** @type {NostrEvent[]} */
   const all = [...events];
   /** @type {NostrEvent[]} */
@@ -179,7 +189,10 @@ export function createMemoryTransport(events = []) {
     events: all,
     published,
 
-    async list(filters) {
+    async list(filters, options = {}) {
+      for (let index = 1; index <= answers; index += 1) {
+        options.onAnswer?.(`memory:${index}`);
+      }
       return all.filter((event) => filters.some((filter) => matches(event, filter)));
     },
 

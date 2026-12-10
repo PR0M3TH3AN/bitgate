@@ -21,6 +21,8 @@ export {
 } from "@bitgate/runtime";
 
 export {
+  VERSION,
+  BUILD,
   SOCIAL_POLICY,
   COMMERCE_POLICY,
   ADMIN_ONLY_POLICY,
@@ -42,6 +44,8 @@ export {
 
 export {
   BASE_STYLES,
+  THEME_DEFAULTS,
+  themeVar,
   GovernanceElement,
   canRegisterElements,
   defineElement,
@@ -60,6 +64,7 @@ export {
 
 export {
   DEFAULT_REASON_TEXT,
+  DEFAULT_HELD_TEXT,
   GovernanceReport,
   GovernanceStatus,
   GovernanceVeil,
