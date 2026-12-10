@@ -201,9 +201,11 @@ holds BitGate's side of them.
       guide says how the forms are told apart.
 - [x] Document the security and privacy boundaries of local policy evaluation,
       signed Nostr policies, and remotely supplied evidence (`docs/security.md`).
-- [ ] Lead the README with the general policy-engine framing and add one or two
+- [x] Lead the README with the general policy-engine framing and add one or two
       worked examples that are not moderation (an access gate, a transaction
-      gate). From the 2026-08-11 design review below; docs only, not new scope.
+      gate): `examples/access-gate.mjs` and `examples/transaction-gate.mjs`,
+      pinned by `tests/policy-examples.test.js` (2026-12-10). The site still
+      leads with moderation; changing it waits on the orchestrator.
 
 ## Compatibility and testing gates
 

@@ -1,7 +1,14 @@
 # BitGate
 
-Moderation and access control for Nostr apps. Decide what to show, what to
-allow, and what to sell — without writing the policy code yourself.
+A policy engine for Nostr apps. Given who is acting, on what, where, and the
+signed evidence about it, BitGate answers what is permitted: whether to show
+it, rank it lower, let people reply, or let money move. You write the policy
+as data; BitGate evaluates it and explains the answer.
+
+Moderation is one use. Others are the same engine with a different policy: a
+members-only thread (an access gate), holding tips to a reported creator (a
+transaction gate), content warnings, age or reputation gates, community rules.
+See [Not just moderation](#not-just-moderation).
 
 Pairs with [BitLogin](https://github.com/PR0M3TH3AN/bitlogin): **BitLogin
 answers "who are you." BitGate answers "what may you see, and what may you do."**
@@ -40,6 +47,49 @@ replaying or rewriting anything.
 **Trust seeds are a fallback, not an addition.** Once a viewer has real
 contacts, configured seeds stop contributing — following nobody must not be
 equivalent to following the operator's seed list.
+
+## Not just moderation
+
+The question BitGate answers is general: given this actor, this object, this
+surface and this evidence, what is permitted? Two worked examples with nobody
+blocked for misbehaving. Each is a runnable file, pinned by
+`tests/policy-examples.test.js`.
+
+**An access gate: a members-only thread.** The operator keeps a signed list of
+members. Anyone may read the thread; only members may reply.
+[`examples/access-gate.mjs`](examples/access-gate.mjs):
+
+```js
+thread: {
+  name: "thread",
+  requireAllowlist: true,
+  allowlistMiss: { visibility: "allow", interaction: "deny" }, // readable, not answerable
+}
+```
+
+```text
+Alice: read allow, reply allow. Replies and reactions are open.
+Bob: read allow, reply deny. Replies and reactions are off because only members can reply here.
+```
+
+**A transaction gate: tipping creators.** Scam reports from people the viewer
+trusts don't hide a creator's posts. They hold the money: two reports put a tip
+on review, four stop it.
+[`examples/transaction-gate.mjs`](examples/transaction-gate.mjs):
+
+```js
+tips: { name: "tips", reports: { scam: { transactionReview: 2, transactionDeny: 4 } } }
+```
+
+```text
+Dana: posts allow, tip allow. Payment is open.
+Eli: posts allow, tip require-review. Payment needs a review because 2 people you trust reported this for scam.
+Fay: posts allow, tip deny. Payment is off because 4 people you trust reported this for scam.
+```
+
+Both read one axis of the same decision: `reply` reads `interaction`, `tip`
+reads `transaction`. A marketplace (listings, checkout, a seller's own view) is
+in [`examples/commerce`](examples/commerce).
 
 ## Packages
 
