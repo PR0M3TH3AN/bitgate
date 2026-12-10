@@ -50,7 +50,7 @@ import {
   LABEL_KIND,
 } from "@bitgate/nostr";
 
-import { snapshotFingerprint } from "@bitgate/core";
+import { createSnapshotFingerprinter } from "@bitgate/core";
 
 import { Emitter } from "./emitter.js";
 
@@ -179,6 +179,8 @@ export class GovernanceRuntime extends Emitter {
   #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
   /** Bumped when any decision may change; a request cache from an older generation is dropped whole. */
   #generation = 0;
+  /** Snapshot fingerprints, keeping the hash of the operator's lists while they're unchanged. */
+  #fingerprintSnapshot = createSnapshotFingerprinter();
   /**
    * Bumped on every change that reaches a decision. A change that names its
    * targets (a report, a mute list, an override) goes in `#changes`, so a
@@ -1671,7 +1673,7 @@ export class GovernanceRuntime extends Emitter {
     if (!this.cachedSnapshotFingerprint) {
       const snapshot = this.snapshot();
       const policy = this.policies.policy;
-      this.cachedSnapshotFingerprint = snapshotFingerprint({
+      this.cachedSnapshotFingerprint = this.#fingerprintSnapshot({
         authority: snapshot.authority,
         admin: snapshot.admin,
         reports: snapshot.reports,

@@ -7,6 +7,28 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: a report no longer re-fingerprints the operator's lists
+
+- Every decision names the snapshot it was made from (`snapshotFingerprint`),
+  and every change made the runtime fingerprint the whole snapshot again,
+  the operator's lists included. With a 20,000-entry list that took
+  90–300 ms on the first decision after any report.
+- The lists come first in the fingerprint's canonical string, so the hash's
+  state after them is now kept while the same lists come back. A report now
+  costs the reports alone: the first decision after one went from 157–304 ms
+  to 3–11 ms on the same machine. A change to the lists still costs a full
+  fingerprint.
+- The value is exactly what it was: tests compare it with
+  `snapshotFingerprint` through reports, mute lists, list and role changes,
+  and with objects shared between parts.
+- New in `@bitgate/core`: `createSnapshotFingerprinter()`, which returns a
+  `snapshotFingerprint` that keeps the lists' hash this way, for a caller
+  fingerprinting snapshot after snapshot.
+- `scripts/scale-cost.mjs`: adding a list entry now sends the old entries
+  plus one, as a newer copy of a list replaces it whole. Before, the case
+  replaced the 20,000-entry list with a one-entry list. Updates also time
+  the first decision after the change on its own.
+
 ### Changed: a report recomputes only the decisions it touches, for every viewer
 
 - A report, a trusted mute list or an override names the targets it touches,

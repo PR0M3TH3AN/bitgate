@@ -11,7 +11,7 @@
  * Canonical JSON: object keys sorted at every depth, so two structurally equal
  * values always serialize to the same string.
  * @param {unknown} value
- * @param {WeakSet<object>} [seen] - Internal, for cycle detection across recursion
+ * @param {{ has(value: object): boolean, add(value: object): unknown }} [seen] - Internal, for cycle detection across recursion
  * @returns {string}
  */
 export function canonicalStringify(value, seen) {
@@ -63,19 +63,32 @@ export function canonicalStringify(value, seen) {
  * @returns {string} 16-character lowercase hex digest
  */
 export function hashString(input) {
-  let high = 0x811c9dc5;
-  let low = 0x01000193;
+  return digest(hashFrom(input));
+}
 
+/**
+ * The hash's running state after `input`, continuing from `from`: hashing a
+ * string in two pieces gives the same state as hashing it whole.
+ * @typedef {{ high: number, low: number, length: number }} HashState
+ * @param {string} input
+ * @param {HashState} [from]
+ * @returns {HashState}
+ */
+function hashFrom(input, from = { high: 0x811c9dc5, low: 0x01000193, length: 0 }) {
+  let { high, low } = from;
+  const offset = from.length;
   for (let index = 0; index < input.length; index += 1) {
     const code = input.charCodeAt(index);
     high ^= code;
     high = Math.imul(high, 0x01000193) >>> 0;
-    low ^= code + index;
+    low ^= code + offset + index;
     low = Math.imul(low, 0x85ebca6b) >>> 0;
   }
-
-  return high.toString(16).padStart(8, "0") + low.toString(16).padStart(8, "0");
+  return { high, low, length: offset + input.length };
 }
+
+/** @param {HashState} state */
+const digest = (state) => state.high.toString(16).padStart(8, "0") + state.low.toString(16).padStart(8, "0");
 
 /**
  * Fingerprint any value.
@@ -110,4 +123,41 @@ export function snapshotFingerprint(snapshot) {
     overrides: snapshot.overrides ?? null,
     policy: snapshot.policy ?? null,
   });
+}
+
+/**
+ * {@link snapshotFingerprint}, for a caller that fingerprints snapshot after
+ * snapshot where the operator's lists rarely change and reports often do.
+ *
+ * The lists (`admin`, `authority`) come first in the canonical string, so the
+ * hash's state after them is kept and reused while the same two objects come
+ * back: a report then costs the reports, not a 20,000-entry list. The value is
+ * exactly {@link snapshotFingerprint}'s, provided an `admin` or `authority`
+ * object is not changed in place once passed (pass a new object instead, as
+ * the runtime's stores do).
+ *
+ * @returns {(snapshot: Parameters<typeof snapshotFingerprint>[0]) => string}
+ */
+export function createSnapshotFingerprinter() {
+  /** @type {{ admin: unknown, authority: unknown, state: HashState, seen: WeakSet<object> } | null} */
+  let lists = null;
+  return (snapshot) => {
+    const admin = snapshot.admin ?? null;
+    const authority = snapshot.authority ?? null;
+    if (!lists || lists.admin !== admin || lists.authority !== authority) {
+      // One `seen` across the parts, as canonicalStringify of the whole
+      // snapshot would have: an object shared between parts serializes the
+      // same way here.
+      const seen = new WeakSet();
+      const head = `{"admin":${canonicalStringify(admin, seen)},"authority":${canonicalStringify(authority, seen)},`;
+      lists = { admin, authority, state: hashFrom(head), seen };
+    }
+    const kept = lists.seen;
+    const local = new WeakSet();
+    const seen = { has: (/** @type {object} */ value) => kept.has(value) || local.has(value), add: (/** @type {object} */ value) => local.add(value) };
+    const rest = ["overrides", "policy", "reports", "trustedMutes"]
+      .map((key) => `${JSON.stringify(key)}:${canonicalStringify(/** @type {Record<string, unknown>} */ (snapshot)[key] ?? null, seen)}`)
+      .join(",");
+    return digest(hashFrom(`${rest}}`, lists.state));
+  };
 }

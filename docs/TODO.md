@@ -260,9 +260,12 @@ Each fix lands with before and after numbers in its PR.
       every decision: 200,000 for one item, none of which changed. The request
       caches now drop only the decisions that read the named targets: 200
       recomputed (2026-12-10).
-- [ ] Every change re-fingerprints the whole snapshot, the operator's lists
-      included: about 90–200 ms with 20,000 entries, paid on the first
-      decision after any report.
+- [x] Every change re-fingerprints the whole snapshot, the operator's lists
+      included: about 90–300 ms with 20,000 entries, paid on the first
+      decision after any report. The lists hash first, so the hash's state
+      after them is kept while they're unchanged: the first decision after a
+      report now takes 3–11 ms, and the fingerprint's value is unchanged
+      (2026-12-10).
 - [ ] A change to the operator's lists recomputes every decision for every
       viewer (200 of 200,000 changed when one author was added to a
       20,000-entry list), and re-fingerprints the list (about 200 ms).
