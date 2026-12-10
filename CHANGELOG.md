@@ -7,6 +7,23 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: cached decisions share their common parts
+
+- Most decisions in a feed say the same thing on each axis ("allow",
+  "normal") with empty evidence, and each cached decision held its own copy
+  of those parts. Equal parts (the same JSON, and the same prototypes for
+  their category maps) now share one frozen object: `ranking`, `visibility`,
+  `interaction`, `transaction`, `reasons` and `evidence`. Parts over 512
+  characters aren't shared, and at most 4,096 distinct parts are kept per
+  runtime.
+- In a room of 1,000 items × 200 viewers, a cached decision went from
+  1,386 to 470 bytes: 264 MB to 90 MB for the room. CPU time for the first
+  pass went down about 6% (median of five, 1,514 to 1,429 ms for
+  60 viewers), from freezing and collecting less.
+- Decisions were already deep-frozen, so nothing a caller can do with one
+  changes. The one visible difference: two decisions' equal parts may now
+  be the same object (`a.visibility === b.visibility`).
+
 ### Changed: a report recomputes only the decisions it touches, for every viewer
 
 - A report, a trusted mute list or an override names the targets it touches,
