@@ -111,6 +111,7 @@ export {
 
 export {
   canonicalStringify,
+  createSnapshotFingerprinter,
   hashString,
   fingerprint,
   snapshotFingerprint,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   canonicalStringify,
+  createSnapshotFingerprinter,
   fingerprint,
   hashString,
   snapshotFingerprint,
@@ -90,5 +91,43 @@ describe("snapshotFingerprint", () => {
 
   it("tolerates a fully empty snapshot", () => {
     expect(snapshotFingerprint({})).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe("createSnapshotFingerprinter", () => {
+  const admin = { userDeny: new Set(["user:a", "user:b"]), eventDeny: new Set(), nested: { list: [1, 2] } };
+  const authority = { root: "r", actors: new Map([["r", ["super_admin"]]]) };
+  const base = { admin, authority, reports: new Map([["user:a", [{ reporter: "x", category: "spam" }]]]), trustedMutes: new Map(), policy: { id: "p", version: "1" } };
+
+  it("gives exactly snapshotFingerprint's value, snapshot after snapshot", () => {
+    const fingerprintOf = createSnapshotFingerprinter();
+    const snapshots = [
+      base,
+      { ...base, reports: new Map([["user:a", [{ reporter: "y", category: "spam" }]]]) },
+      { ...base, overrides: new Map([["user:b", { visibility: "allow" }]]) },
+      { ...base, admin: { ...admin, userDeny: new Set(["user:a"]) } },
+      { ...base, authority: { root: "s" } },
+      { reports: new Map() },
+      {},
+      base,
+    ];
+    for (const snapshot of snapshots) expect(fingerprintOf(snapshot)).toBe(snapshotFingerprint(snapshot));
+  });
+
+  it("serializes an object shared between parts as the whole snapshot would", () => {
+    const shared = { same: true };
+    const snapshot = { admin: { shared }, authority: { shared }, reports: new Map([["k", shared]]) };
+    const fingerprintOf = createSnapshotFingerprinter();
+    expect(fingerprintOf(snapshot)).toBe(snapshotFingerprint(snapshot));
+    // And again, from the kept lists: the reports' copy still reads as seen before.
+    expect(fingerprintOf({ ...snapshot })).toBe(snapshotFingerprint(snapshot));
+  });
+
+  it("an object repeated within the reports serializes the same on every call", () => {
+    const record = { reporter: "x", category: "spam" };
+    const snapshot = { ...base, reports: new Map([["user:a", [record]], ["user:b", [record]]]) };
+    const fingerprintOf = createSnapshotFingerprinter();
+    expect(fingerprintOf(snapshot)).toBe(snapshotFingerprint(snapshot));
+    expect(fingerprintOf(snapshot)).toBe(snapshotFingerprint(snapshot));
   });
 });
