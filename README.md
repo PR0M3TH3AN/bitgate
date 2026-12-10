@@ -345,6 +345,9 @@ commands — and compute no policy of their own:
 <bitgate-veil profile="feed"><img src="thumbnail.jpg" alt="" /></bitgate-veil>
 ```
 
+From npm, define the elements yourself (the built `bitgate.js` does it as it
+loads):
+
 ```js
 import { defineBitGateElements } from "@bitgate/widget";
 defineBitGateElements();

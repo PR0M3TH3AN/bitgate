@@ -10,6 +10,9 @@
  *   anyway withheld with a reason line, and held while the lists are unread.
  *   It also checks the theme tokens: the defaults, `--gov-*` on an element,
  *   and `--bitgate-*` set on the page root, which wins.
+ * - `script-tag.html` is the page the docs promise: one script tag and the
+ *   markup, with no script of its own to define anything. The elements must
+ *   be defined, and the provider must start and hand its veil the runtime.
  * - `bitlogin.html` runs `examples/bitlogin/connect.js` between a real
  *   `<bitgate-provider>` and a stand-in `<bitlogin-auth>` with BitLogin's
  *   public shape: a restored session, sign-out, and sign-in as someone else.
@@ -261,6 +264,33 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undef
 const address = server.address();
 const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
 
+// The one-script page. Its relay is this server, which refuses the socket.
+writeFileSync(
+  join(site, "script-tag.html"),
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>script tag</title>${IMPORT_MAP}</head>
+<body>
+<script type="module" src="./widget.js"></script>
+<bitgate-provider relays="${origin.replace("http", "ws")}/relay" root="${"a1".repeat(32)}" policy="social" trust="manual">
+  <bitgate-veil profile="feed" target-user="${"d4".repeat(32)}"><p>content</p></bitgate-veil>
+</bitgate-provider>
+<script type="module">
+  // Only checks: nothing on this page defines an element.
+  ${HARNESS}
+  for (const tag of ["bitgate-provider", "bitgate-veil", "bitgate-status", "bitgate-report", "bitgate-admin-panel"]) {
+    check(tag + " is defined by the script tag alone", customElements.get(tag), tag);
+  }
+  const provider = document.querySelector("bitgate-provider");
+  const veil = document.querySelector("bitgate-veil");
+  const ready = await Promise.race([provider.ready?.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 5000))]);
+  check("the provider starts", ready && provider.runtime, provider.error?.message ?? "");
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  check("and its veil finds the runtime", veil.runtime === provider.runtime);
+  window.done = true;
+</script>
+</body></html>`,
+);
+
 // Written now that the server's address is known: the provider's relay is
 // this server, which refuses the socket, so nothing leaves 127.0.0.1.
 writeFileSync(
@@ -321,7 +351,7 @@ writeFileSync(
 const browser = await chromium.launch(process.env.BITGATE_BROWSER === "chromium" ? {} : { channel: "chrome" });
 let failed = 0;
 try {
-  for (const page of ["headless.html", "widget.html", "bitlogin.html"]) {
+  for (const page of ["headless.html", "widget.html", "script-tag.html", "bitlogin.html"]) {
     const tab = await browser.newPage();
     /** @type {string[]} */
     const errors = [];

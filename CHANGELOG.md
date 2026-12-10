@@ -7,6 +7,18 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Fixed: the one-script page works
+
+- The built widget `bitgate.js` now defines every element as it loads, as
+  the README, the widget README and the site's docs page already said. Before,
+  a page with only the script tag and the markup defined nothing, and nothing
+  happened. The bundle is built from a new entry, `packages/widget/src/browser.js`.
+- The npm import (`@bitgate/widget`) still defines nothing until
+  `defineBitGateElements()` is called. That call stays, and is harmless after
+  the bundle has loaded.
+- `npm run check:browser` loads a page with only the script tag and the markup,
+  and checks the elements are defined and the provider starts.
+
 ### Added: a BitLogin + BitGate example
 
 - `examples/bitlogin`: a static page and a dependency-free `connect.js` that

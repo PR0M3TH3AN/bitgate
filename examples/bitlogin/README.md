@@ -44,10 +44,8 @@ BitLogin, and this example doesn't change either library.
   deciding for. Errors go to `onError` (the console by default), never thrown
   into BitLogin's event.
 
-## Three things that bite
+## Two things that bite
 
-- **Define BitGate's elements.** `bitlogin.js` defines `<bitlogin-auth>` as it
-  loads; BitGate's bundle doesn't, so the page calls `defineBitGateElements()`.
 - **Never move or re-render `<bitlogin-auth>`.** Removing it, or moving it in
   the DOM, ends BitLogin's session. Give it a fixed place and toggle `hidden`.
 - **CSP:** if your site sends a Content-Security-Policy, BitLogin needs

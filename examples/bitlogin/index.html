@@ -44,14 +44,12 @@
       </bitgate-provider>
     </main>
 
-    <!-- Both libraries, copied onto your own origin. bitlogin.js defines
-         <bitlogin-auth> as it loads; BitGate's elements are defined below. -->
+    <!-- Both libraries, copied onto your own origin. Each defines its
+         elements as it loads, and module scripts run in this order. -->
     <script type="module" src="/vendor/bitlogin/bitlogin.js"></script>
+    <script type="module" src="/vendor/bitgate/bitgate.js"></script>
     <script type="module">
-      import { defineBitGateElements } from "/vendor/bitgate/bitgate.js";
       import { connectBitLogin } from "./connect.js";
-
-      defineBitGateElements();
 
       const viewerLine = document.getElementById("viewer");
       connectBitLogin(document.querySelector("bitlogin-auth"), document.querySelector("bitgate-provider"), {
