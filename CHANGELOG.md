@@ -7,6 +7,17 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: `bitgate policy show`, and how a policy is found
+
+- `bitgate policy show --operator <npub> [--namespace …]` reads a named
+  publisher's policy, checked as a reader would (their signature only, none
+  dated more than ten minutes ahead, the newest wins with ties to the smallest
+  id, an invalid newest copy reported as unreadable), and prints it to read
+  or copy. `--json` prints the whole report. Read-only, no key.
+- Decided and documented: a policy is found by naming who published it. No
+  directory, registry or search (`docs/governance-lists.md`, "Finding a
+  policy").
+
 ### Site: the gates beyond moderation
 
 - The home page keeps its moderation-first title and eyebrow, and adds one
