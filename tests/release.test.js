@@ -11,7 +11,7 @@ import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { integrityOf, writeManifest } from "../scripts/bundle-meta.mjs";
-import { RELEASE_BUNDLES, gzipFixed, packRelease, tarFiles } from "../scripts/build-release.mjs";
+import { RELEASE_BUNDLES, gzipFixed, packRelease, readTar, tarFiles } from "../scripts/build-release.mjs";
 
 const INFO = { version: "1.2.3", build: "abc1234" };
 /** @type {string[]} */
@@ -38,22 +38,14 @@ function standIn(info = INFO) {
   return root;
 }
 
-/** Read a ustar archive back: paths, sizes and contents, checking each checksum. */
+/** Read an archive back with the release's own reader, adding each header's mode and time. */
 function untar(/** @type {Buffer} */ tar) {
-  const entries = [];
-  for (let offset = 0; offset + 512 <= tar.length; ) {
+  let offset = 0;
+  return readTar(tar).map((entry) => {
     const header = tar.subarray(offset, offset + 512);
-    if (header.every((byte) => byte === 0)) break;
-    const text = (/** @type {number} */ start, /** @type {number} */ length) => header.toString("utf8", start, start + length).replace(/\0.*$/s, "");
-    const size = parseInt(text(124, 12), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i += 1) sum += i >= 148 && i < 156 ? 32 : header[i];
-    expect(parseInt(text(148, 8), 8)).toBe(sum);
-    expect(text(257, 6)).toBe("ustar");
-    entries.push({ path: text(0, 100), mode: text(100, 8), mtime: parseInt(text(136, 12), 8), bytes: tar.subarray(offset + 512, offset + 512 + size) });
-    offset += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
+    offset += 512 + Math.ceil(entry.bytes.length / 512) * 512;
+    return { ...entry, mode: header.toString("utf8", 100, 107), mtime: parseInt(header.toString("utf8", 136, 147), 8) };
+  });
 }
 
 describe("release files", () => {
@@ -109,6 +101,21 @@ describe("release files", () => {
   it("the gzip header has no name or time", () => {
     const bytes = gzipFixed(Buffer.from("x"));
     expect([...bytes.subarray(3, 10)]).toEqual([0, 0, 0, 0, 0, 2, 3]);
+  });
+
+  it("the reader refuses a bad checksum, a path that climbs out, and anything but a file", () => {
+    const good = tarFiles([{ path: "a/b.txt", bytes: Buffer.from("hi") }]);
+    expect(readTar(good)).toEqual([{ path: "a/b.txt", bytes: Buffer.from("hi") }]);
+    const bad = Buffer.from(good);
+    bad[0] = "z".charCodeAt(0);
+    expect(() => readTar(bad)).toThrow(/checksum/);
+    expect(() => readTar(tarFiles([{ path: "../evil", bytes: Buffer.from("x") }]))).toThrow(/Unsafe path/);
+    const link = Buffer.from(good);
+    link[156] = "2".charCodeAt(0);
+    let sum = 0;
+    for (let i = 0; i < 512; i += 1) sum += i >= 148 && i < 156 ? 32 : link[i];
+    link.write(sum.toString(8).padStart(6, "0") + "\0 ", 148, 8, "utf8");
+    expect(() => readTar(link)).toThrow(/Not a regular file/);
   });
 
   it("the system tar reads the archive too, where there is one", () => {

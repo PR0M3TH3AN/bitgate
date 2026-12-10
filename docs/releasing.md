@@ -28,6 +28,32 @@ npm run build:release
 cat release/SHA256SUMS    # compare with the release's SHA256SUMS
 ```
 
+## Checking a release
+
+`npm run check:release` checks release files the way someone downloading them
+would use them:
+
+1. `SHA256SUMS` matches both archives.
+2. Each archive unpacks to one folder with `bitgate.js`, its map and
+   `bitgate.json`, and the manifest's version and sha384 hashes match.
+3. In Node, the unpacked standalone file decides and explains, and its
+   `VERSION` is the release's.
+4. In Chrome, every page of `check:browser` runs against the unpacked files,
+   pinned with their hashes. That includes the definition of done (a viewer, an
+   item and an action give the same decision every time, and it's explained)
+   and the page with nothing but the script tag.
+
+With no arguments it builds the release from the current commit first. With
+`--dir <folder>` it checks files already there, such as a release you
+downloaded:
+
+```bash
+npm run check:release -- --dir ~/Downloads/bitgate-0.1.0
+```
+
+It can't tell a release you trust from a consistent fake. Rebuilding from the
+tag and comparing `SHA256SUMS` can.
+
 ## Using a release
 
 ```bash
@@ -53,9 +79,9 @@ Then pin it with the sha384 from `bitgate.json`: see the integration guide,
    ```
 
 4. `.github/workflows/release.yml` runs the whole gate (lint, tests, types,
-   the clean-consumer check), builds and packs both bundles, loads them in
-   Chrome (`check:browser`), and attaches the files to a **draft** release. It
-   refuses a tag that isn't the package version.
+   the clean-consumer check), builds and packs both bundles, checks the packed
+   files (`check:release --dir release`), and attaches them to a **draft**
+   release. It refuses a tag that isn't the package version.
 5. A person reads the draft, adds notes from `CHANGELOG.md`, and publishes it.
    Until then nobody else sees it.
 

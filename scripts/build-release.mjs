@@ -79,6 +79,35 @@ export function tarFiles(entries) {
 }
 
 /**
+ * Read a ustar archive written by {@link tarFiles} (or any plain ustar of
+ * regular files): each entry's path and bytes. Refuses a bad header checksum,
+ * a path that climbs out of the archive, and anything but a regular file.
+ * @param {Buffer} tar
+ * @returns {{ path: string, bytes: Buffer }[]}
+ */
+export function readTar(tar) {
+  /** @type {{ path: string, bytes: Buffer }[]} */
+  const entries = [];
+  for (let offset = 0; offset + 512 <= tar.length; ) {
+    const header = tar.subarray(offset, offset + 512);
+    if (header.every((byte) => byte === 0)) break;
+    const text = (/** @type {number} */ start, /** @type {number} */ length) =>
+      header.toString("utf8", start, start + length).replace(/\0[\s\S]*$/, "");
+    let sum = 0;
+    for (let i = 0; i < 512; i += 1) sum += i >= 148 && i < 156 ? 32 : header[i];
+    if (parseInt(text(148, 8), 8) !== sum) throw new Error(`Bad tar header checksum at byte ${offset}`);
+    const path = text(0, 100);
+    const type = text(156, 1) || "0";
+    if (type !== "0") throw new Error(`Not a regular file in the archive: ${path} (type ${type})`);
+    if (path.startsWith("/") || path.split("/").includes("..")) throw new Error(`Unsafe path in the archive: ${path}`);
+    const size = parseInt(text(124, 12), 8);
+    entries.push({ path, bytes: Buffer.from(tar.subarray(offset + 512, offset + 512 + size)) });
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  return entries;
+}
+
+/**
  * Gzip with a fixed header: no name, time 0, and OS byte 3 everywhere.
  * @param {Buffer} bytes
  */

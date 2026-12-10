@@ -7,6 +7,20 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: the definition of done, checked against the release files
+
+- `npm run check:release` checks release files as a downloader would use them:
+  `SHA256SUMS`, the unpacked archives and their manifests, a decision in Node
+  from the standalone file, and every `check:browser` page in Chrome against
+  the unpacked files. `--dir` checks files already there, such as a download.
+  The release workflow now runs it on the files it attaches.
+- A new `check:browser` page, `dod.html`, is the definition of done: the
+  drop-in file, given a viewer, an item and an action, decides on the right
+  axis, gives the same answer every time and for every form of the item,
+  counts the viewer's own mutes for that viewer only, and explains why.
+- `check:browser` takes `BITGATE_WIDGET_DIR` and `BITGATE_STANDALONE_DIR` to
+  check bundles other than the ones in `packages/*/dist`.
+
 ### Fixed: the one-script page works
 
 - The built widget `bitgate.js` now defines every element as it loads, as
