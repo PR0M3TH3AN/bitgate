@@ -20,6 +20,14 @@ public API changes with it.
   requests are not read). `docs/governance-lists.md`, "Expiry, revocation,
   caching and offline".
 
+### Docs: what each effect means for a visitor
+
+- New `docs/effects.md`: every step of the four axes (downrank; warn,
+  restrict, hide, deny; require-explicit-action and deny for interaction;
+  require-review and deny for transaction), what a visitor sees, and whether
+  `<bitgate-veil>` or the application carries it out. Linked from ADR 0001,
+  the integration guide, the README and the docs page.
+
 ### Changed: policies layer per profile
 
 - A runtime's three policies (pinned with `setLocalPolicy`, the root's, and

@@ -192,9 +192,9 @@ holds BitGate's side of them.
       (`provider.useSigner(window.nostr)`), not an example.
 - [x] Add a social feed example (`examples/feed-ranking.mjs`).
 - [x] Add a commerce example (`examples/commerce/`).
-- [ ] Document the difference between hide, downrank, warn, interaction deny
-      and transaction deny. ADR 0001 lists the ladders without saying what each
-      step means for a visitor.
+- [x] Document the difference between hide, downrank, warn, interaction deny
+      and transaction deny: `docs/effects.md`, step by step, with who carries
+      each out (2026-12-10).
 - [x] Document the canonical API in relation to the existing package APIs and
       how current consumers migrate without a forced rewrite: the older
       `evaluate(target, { profile })` works unchanged, and the integration

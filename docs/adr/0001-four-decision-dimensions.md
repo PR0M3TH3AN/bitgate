@@ -19,7 +19,8 @@ A decision carries four independent dimensions, each an ordered ladder:
 - `transaction`: `allow` → `require-review` → `deny` (present only when a
   profile can affect it)
 
-Composition takes the ladder maximum per dimension.
+Composition takes the ladder maximum per dimension. What each step means for a
+visitor, and who carries it out, is in [docs/effects.md](../effects.md).
 
 ## Consequences
 

@@ -29,7 +29,9 @@ from one evaluation. Collapsing that into one boolean is what forces
 applications to reimplement policy.
 
 **Composition is ladder-maximum per dimension**, which makes it commutative and
-associative: the order decisions arrive in cannot change the result.
+associative: the order decisions arrive in cannot change the result. What each
+step means for a visitor (warn, restrict, hide, deny, downrank, an interaction
+or transaction deny) is in [docs/effects.md](docs/effects.md).
 
 **Capabilities resolve at merge time, not ingest time.** Revoking a moderator's
 role drops their contributions from effective state immediately, without

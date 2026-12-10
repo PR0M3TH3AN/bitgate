@@ -187,6 +187,15 @@ if (decision[decision.axis].effect !== "allow") disableReplyButton();</code></pr
     viewer object for a whole page so its decisions are reused. The older
     <code>runtime.evaluate(target, { profile })</code> still works.
   </p>
+  <p>
+    <code>&lt;bitgate-veil&gt;</code> carries out visibility: a warning line for
+    <code>warn</code>, a blur with Show anyway for <code>restrict</code>,
+    &ldquo;Content hidden&rdquo; for <code>hide</code> and <code>deny</code>
+    (Show anyway only on a hide). Ordering a downranked item lower, turning off
+    replies, and holding a payment are yours. What each step means for a
+    visitor is in
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/effects.md">docs/effects.md</a>.
+  </p>
   <h3>And why</h3>
   <pre><code>const why = provider.runtime.explain({ item: note, action: "reply" });
 replyButton.title = why.text;

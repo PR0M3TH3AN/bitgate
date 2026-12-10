@@ -114,6 +114,10 @@ out your `checkout` profile leaves yours in force; one that has its own
   decided by the default profile, after one console warning naming it.
 - A profile you name outright (`profile: "x"`) that no layer has throws.
 
+What each effect means for a visitor (hide against deny, warn against
+restrict, downrank, an interaction or transaction deny), and which of them
+`<bitgate-veil>` carries out, is in [effects.md](effects.md).
+
 ### Profile options
 
 | Option | Effect |
