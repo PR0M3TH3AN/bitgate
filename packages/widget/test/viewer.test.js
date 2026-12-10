@@ -431,4 +431,21 @@ describe("<bitgate-veil> while the operator's lists are unread", () => {
     expect(veil.shadowRoot.textContent).toContain("Waiting for the operator's block list");
     await vi.waitFor(() => expect(veil.shadowRoot.querySelector("slot")).not.toBeNull());
   });
+
+  it("recovers by itself: a quiet retry reads the list and the item shows, with no click", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = heldRuntime(1);
+      const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+      await runtime.loadAdministrativeState();
+      expect(veil.shadowRoot.textContent).toContain("Couldn't reach the operator's block list");
+      runtime.transport = createMemoryTransport([], { answers: 2 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(veil.shadowRoot.querySelector("slot")).not.toBeNull();
+      expect(veil.shadowRoot.textContent).not.toContain("Couldn't reach");
+      runtime.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -197,7 +197,9 @@ replyButton.title = why.text;
     stranger's item is held: <code>&lt;bitgate-veil&gt;</code> shows one line,
     &ldquo;Waiting for the operator's block list&rdquo;, and leaves no blank
     space. If the relays don't answer within the time limit it says
-    &ldquo;Couldn't reach the operator's block list&rdquo; and offers Retry.
+    &ldquo;Couldn't reach the operator's block list&rdquo; and offers Retry,
+    while BitGate keeps trying by itself and shows the item once the lists are
+    read.
     Payment waits too. The operator's own items and those on the allow list
     show at once.
   </p>
@@ -210,9 +212,9 @@ replyButton.title = why.text;
   <p>
     If the relays are down but the page has a saved copy of the lists from an
     earlier visit, that copy applies, however old, and nothing waits.
-    <code>explain().asOf</code> says when it was saved, and BitGate keeps
-    trying the relays quietly in the background (5&nbsp;s, 30&nbsp;s,
-    2&nbsp;min, then every 5&nbsp;min) until they answer.
+    <code>explain().asOf</code> says when it was saved. Either way, BitGate
+    keeps trying the relays quietly in the background (5&nbsp;s, 30&nbsp;s,
+    2&nbsp;min, then every 5&nbsp;min) until every list is read.
   </p>
   <h3>Coming from BitVid</h3>
   <pre><code>import { fromBitvidModeration, toBitvidModeration } from "@bitgate/bitvid-compat";

@@ -105,8 +105,8 @@ holds BitGate's side of them.
       missing, stale, or unavailable context. Every field is optional, a
       missing field is not known (the cache may fill it), and `[]` is known
       empty. Stale: the newest copy is used at any age, and its age is shown
-      (`runtime.savedAt`, `explain().asOf`); a failed load is retried quietly
-      while a saved copy is in use. The viewer object's freshness is the
+      (`runtime.savedAt`, `explain().asOf`); a failed load, or one that left a
+      list unread, is retried quietly until every list is read. The viewer object's freshness is the
       application's call (the orchestrator, 2026-12-10).
 - [ ] When an application asks: an age limit on saved copies,
       `maxCacheAgeSeconds`, off by default. Older copies would count as

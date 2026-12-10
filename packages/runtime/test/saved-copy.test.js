@@ -219,12 +219,50 @@ describe("a failed load is retried quietly while a saved copy is in use", () => 
     expect(state.calls).toBe(1);
   });
 
-  it("does not retry without a saved copy in use", async () => {
-    const { transport, state } = flaky([]);
+  it("retries without a saved copy too: a first visit recovers by itself", async () => {
+    const { transport, state } = flaky([blocks([BLOCKED], SAVED_AT)]);
     const runtime = make({ transport, storage: createMemoryStorage(), now: A_YEAR_LATER });
     await expect(runtime.loadAdministrativeState()).rejects.toThrow();
+    expect(runtime.listsState).toBe("unreachable");
+    state.up = true;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(runtime.listsState).toBe("read");
+    expect(runtime.evaluate({ item: BLOCKED }).visibility.effect).toBe("hide");
     await vi.advanceTimersByTimeAsync(3_600_000);
-    expect(state.calls).toBe(1);
+    expect(state.calls).toBe(2);
+  });
+
+  it("retries a load that finished with a list unread (relays timed out), until it is read", async () => {
+    let answers = 0;
+    const inner = createMemoryTransport([]);
+    let calls = 0;
+    const transport = {
+      ...inner,
+      /** @param {any[]} filters @param {any} [options] */
+      async list(filters, options = {}) {
+        calls += 1;
+        for (let i = 0; i < answers; i += 1) options.onAnswer?.(`wss://relay-${i}`);
+        return [];
+      },
+    };
+    const runtime = make({ transport, storage: createMemoryStorage(), now: A_YEAR_LATER });
+    /** @type {string[]} */
+    const states = [];
+    runtime.on("change", () => states.push(runtime.listsState));
+    await runtime.loadAdministrativeState();
+    expect(runtime.listsState).toBe("unreachable");
+    answers = 1;
+    await vi.advanceTimersByTimeAsync(5_000);
+    await settle();
+    expect(runtime.listsState).toBe("unreachable");
+    answers = 2;
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(runtime.listsState).toBe("read");
+    expect(states).toContain("read");
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(calls).toBe(3);
   });
 
   it("loadRetryDelays: [] turns it off", async () => {
