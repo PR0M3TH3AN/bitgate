@@ -134,13 +134,22 @@ const runtime = createBitGate({
   now: () => Math.floor(Date.now() / 1000),
 });
 
-runtime.setViewer(viewerPubkey);
-runtime.trust.setContacts(followList);
+runtime.setViewer({ pubkey: viewerPubkey, follows: followList, mutes: { pubkeys: mutedKeys } });
 await runtime.loadAdministrativeState();
 
 const decision = runtime.evaluate({ type: "user", pubkey: authorPubkey }, { profile: "feed" });
 if (decision.visibility.effect === "hide") return null;
 ```
+
+`setViewer` takes the shared **BitViewer v1** object, the same one BitFeed
+takes, so an app builds its viewer once and hands it to both. The reference is
+in [BitFeed's `docs/nostr.md`](https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md).
+BitGate uses `pubkey`, `follows` and `mutes.pubkeys` / `mutes.events`. A missing
+field means not known, so a cache may fill it; `[]` means known to be empty.
+It carries the rest: `relays`, `interests`, `mutes.hashtags` and `mutes.words`
+are for other blocks, and `session` is never read, stored or sent.
+`runtime.viewer` hands the object back unchanged. A hex key on its own
+(`runtime.setViewer(viewerPubkey)`) still works.
 
 ### Headless, straight from NIP-32 labels
 

@@ -7,6 +7,25 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — `setViewer` takes the shared viewer object (BitViewer v1)
+
+- **`runtime.setViewer(viewer)`** (`@bitgate/runtime`) takes the BitViewer v1
+  object agreed with BitFeed, `{ pubkey?, relays?, follows?, interests?,
+  mutes?: { pubkeys?, hashtags?, events?, words? }, session? }`, as well as a hex
+  key, which works as before. BitGate uses `pubkey` (hex or npub), `follows`
+  (the trust graph), and `mutes.pubkeys` and `mutes.events` (the `viewer-mute`
+  reason). It carries `relays`, `interests`, `mutes.hashtags` and `mutes.words`
+  without using them, and never reads `session`. A missing field is not known
+  and the cache may fill it; an empty array is known empty and wins over the
+  cache. A field of the wrong type is refused with a `TypeError`.
+- **`runtime.viewer`** returns the object as given, so it passes on to BitFeed
+  unchanged; **`readViewer`** reads one without a runtime.
+- **A viewer can mute a note:** `ViewerState.mutedEvents` (`@bitgate/core`) and
+  `TrustGraphStore.setMutedEvents` give an event target the `viewer-mute`
+  reason, as a muted author already did. It is kept with the viewer's other
+  mutes in the local cache.
+- The reference for the object is BitFeed's `docs/nostr.md`.
+
 ### Docs — pages opened from disk
 
 - The README, the integration guide ("Common mistakes") and the site's docs

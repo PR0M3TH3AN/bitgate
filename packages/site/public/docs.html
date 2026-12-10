@@ -116,9 +116,16 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
 await provider.ready;
 await provider.useSigner(window.nostr);
 
-// BitGate reads the follow graph from your app — it has no opinion
-// about how you fetch kind:3.
-provider.runtime.trust.setContacts(followList);</code></pre>
+// Or hand BitGate the shared viewer object (BitViewer v1), the same one
+// BitFeed takes. It has no opinion about how you fetch kind:3.
+provider.runtime.setViewer({ pubkey, follows: followList, mutes: { pubkeys: mutedKeys } });</code></pre>
+      <p style="margin-top:10px">
+        A missing field means not known, and <code>[]</code> means known to be
+        empty. BitGate uses <code>pubkey</code>, <code>follows</code> and
+        <code>mutes.pubkeys</code> / <code>mutes.events</code>, carries the rest,
+        and never reads <code>session</code>. The reference is
+        <a href="https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md">BitFeed's docs/nostr.md</a>.
+      </p>
       <div class="callout">
         <strong>Await <code>ready</code>, don't listen for it.</strong> The
         <code>bitgate:ready</code> event fires during element upgrade, which for a

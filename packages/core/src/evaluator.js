@@ -53,6 +53,7 @@ import { snapshotFingerprint } from "./fingerprint.js";
  * @typedef {Object} ViewerState
  * @property {Set<string>} [blocks] - Pubkeys the viewer blocks outright
  * @property {Set<string>} [mutes] - Pubkeys the viewer mutes
+ * @property {Set<string>} [mutedEvents] - Event ids the viewer mutes
  * @property {Map<string, { visibility: string, reason?: string }>} [overrides] - Viewer overrides by target key
  */
 
@@ -314,7 +315,8 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
     );
   }
 
-  if (authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
+  const mutedEvent = target.type === "event" && viewer.mutedEvents?.has(target.id) === true;
+  if (mutedEvent || authors.some((pubkey) => viewer.mutes?.has(pubkey))) {
     evidence.personalMute = true;
     decision.reasons = dedupeReasons([...decision.reasons, createReason("viewer-mute")]);
   }

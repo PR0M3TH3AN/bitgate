@@ -81,28 +81,35 @@ holds BitGate's side of them.
 
 ## Priority 3 — Shared Context
 
-- [ ] Accept a standardized viewer context (the shared BitViewer v1;
-      today `setViewer(pubkey)` and `runtime.trust.setContacts`):
+- [x] Accept a standardized viewer context: BitViewer v1, agreed with BitFeed
+      (2026-12-09), taken by `runtime.setViewer(viewer)`. The reference is
+      BitFeed's `docs/nostr.md`; what BitGate does with each field is in
+      `docs/integration-guide.md` ("The viewer object"):
 
       {
-        pubkey,
-        follows,
-        mutes,
-        relays,
-        trustGraph,
-        interests
+        pubkey?,
+        relays?,
+        follows?,
+        interests?,
+        mutes?: { pubkeys?, hashtags?, events?, words? },
+        session?
       }
 
-- [ ] Avoid requiring BitGate-specific conversions when data already comes
-      from BitLogin or Nostr.
+- [x] Avoid requiring BitGate-specific conversions when data already comes
+      from BitLogin or Nostr: keys are hex or npub, lists are plain string
+      arrays.
 - [ ] Define optional versus required context fields and safe defaults for
-      missing, stale, or unavailable context.
-- [ ] Keep context normalization separate from policy evaluation so applications
-      can pass through native BitLogin/Nostr structures without needless copying.
-- [ ] Define privacy boundaries for context: do not require raw viewer identity,
-      cross-site tracking data, or unnecessary behavioral history. Anything
-      that would make BitGate show or do less for visitors goes to the owner
-      first.
+      missing, stale, or unavailable context. Settled: every field is
+      optional, a missing field is not known (the cache may fill it), and `[]`
+      is known empty. Stale context is not settled.
+- [x] Keep context normalization separate from policy evaluation so applications
+      can pass through native BitLogin/Nostr structures without needless copying
+      (`readViewer`; `runtime.viewer` is the object as given, uncopied).
+- [x] Define privacy boundaries for context: do not require raw viewer identity,
+      cross-site tracking data, or unnecessary behavioral history. Every field
+      is optional, `pubkey` included, and `session` is carried but never read,
+      stored, logged or sent. Anything that would make BitGate show or do less
+      for visitors goes to the owner first.
 
 ## Priority 4 — Policies
 
@@ -411,9 +418,9 @@ served from.
   This cleared BitPortal's block on vendoring BitGate (Phase 3b).
 - A released `bitgate.js` with an integrity manifest (Priority 1). The
   standalone bundle builds but is not published anywhere a consumer can pin.
-- The shared BitViewer v1 context, including `setViewer(viewer)` (Priority 3;
-  BitBlocks convention D10),
-  so BitPortal can pass one viewer to BitGate and BitFeed.
+- **[DONE 2026-12-09]** The shared BitViewer v1 context, including
+  `setViewer(viewer)` (Priority 3; BitBlocks convention D10), so BitPortal can
+  pass one viewer to BitGate and BitFeed.
 
 ### Uses existing features as they are
 

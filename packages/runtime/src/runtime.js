@@ -70,6 +70,7 @@ const LEGACY_IDENTIFIERS = [
 /** Maximum administrative events accepted from one query. */
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
+import { readViewer } from "./viewer.js";
 import {
   GovernanceAdminStore,
   OverrideStore,
@@ -134,6 +135,11 @@ function deepFreeze(value) {
 }
 
 export class GovernanceRuntime extends Emitter {
+  /** @type {import('./viewer.js').BitViewer | { pubkey: string }} The viewer as given; see {@link GovernanceRuntime#viewer} */
+  #viewer = { pubkey: "" };
+  /** Which viewer fields the caller said it knows; a known field is not replaced from the cache. */
+  #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
+
   /**
    * @param {Object} options
    * @param {string} options.applicationId
@@ -628,6 +634,7 @@ export class GovernanceRuntime extends Emitter {
         contacts: Array.from(this.trust.contacts),
         blocks: Array.from(this.trust.blocks),
         mutes: Array.from(this.trust.mutes),
+        mutedEvents: Array.from(this.trust.mutedEvents),
         overrides: Array.from(this.overrides.overrides.entries()),
       });
     }
@@ -672,9 +679,17 @@ export class GovernanceRuntime extends Emitter {
         await this.storage.read(this.storageKeyFor("viewer", true))
       );
       if (viewer?.schemaVersion === this.schemaVersion) {
-        this.trust.setContacts(viewer.contacts ?? []);
+        // A field the viewer object gave is known; the cache only fills the rest.
+        if (!this.#viewerKnows.follows) {
+          this.trust.setContacts(viewer.contacts ?? []);
+        }
         this.trust.setBlocks(viewer.blocks ?? []);
-        this.trust.setMutes(viewer.mutes ?? []);
+        if (!this.#viewerKnows.mutes) {
+          this.trust.setMutes(viewer.mutes ?? []);
+        }
+        if (!this.#viewerKnows.mutedEvents) {
+          this.trust.setMutedEvents(viewer.mutedEvents ?? []);
+        }
         for (const [key, override] of viewer.overrides ?? []) {
           this.overrides.set(key, override);
         }
@@ -1137,23 +1152,80 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * Switch the viewer.
+   * Switch the viewer, or tell BitGate more about the current one.
    *
-   * Viewer-specific state is cleared so one account's blocks, mutes, and
+   * Takes a hex key, as it always has, or a BitViewer v1 object (see
+   * `viewer.js` and BitFeed's docs/nostr.md). When the key changes,
+   * viewer-specific state is cleared so one account's blocks, mutes, and
    * overrides can never leak into another's session.
    *
-   * @param {string} pubkey
+   * From an object, BitGate uses `follows` (the trust graph), `mutes.pubkeys`
+   * and `mutes.events` (the `viewer-mute` reason). A field that is missing is
+   * not known and is left as it is, so a cache or a relay may fill it; an
+   * empty array is known to be empty and replaces it. `relays`, `interests`,
+   * `mutes.hashtags` and `mutes.words` are carried for other blocks: BitGate
+   * judges keys, notes and addresses, not text. `session` is never read.
+   *
+   * @param {string | import('./viewer.js').BitViewer} viewer
+   * @throws {TypeError} When an object has a field of the wrong type
    */
-  setViewer(pubkey) {
-    const normalized = normalizePubkey(pubkey ?? "");
-    if (normalized === this.viewerPubkey) {
+  setViewer(viewer) {
+    if (viewer !== null && typeof viewer === "object") {
+      this.#setViewerObject(viewer);
       return;
     }
-    this.viewerPubkey = normalized;
+    const normalized = normalizePubkey(/** @type {string} */ (viewer) ?? "");
+    this.#viewerKnows = { follows: false, mutes: false, mutedEvents: false };
+    if (normalized === this.viewerPubkey) {
+      this.#viewer = { pubkey: normalized };
+      return;
+    }
+    this.#switchViewer(normalized);
+    this.#viewer = { pubkey: normalized };
+  }
+
+  /**
+   * The viewer as last given to {@link setViewer}: the BitViewer object
+   * itself, unchanged and uncopied (its `session` included, which BitGate
+   * never reads), or `{ pubkey }` when a key was given. Pass it on to BitFeed
+   * as it is.
+   *
+   * @returns {import('./viewer.js').BitViewer | { pubkey: string }}
+   */
+  get viewer() {
+    return this.#viewer;
+  }
+
+  /** @param {import('./viewer.js').BitViewer} given */
+  #setViewerObject(given) {
+    const read = readViewer(given);
+    if (read.pubkey !== this.viewerPubkey) {
+      this.#switchViewer(read.pubkey);
+    }
+    this.#viewer = given;
+    this.#viewerKnows = {
+      follows: read.follows !== undefined,
+      mutes: read.mutes.pubkeys !== undefined,
+      mutedEvents: read.mutes.events !== undefined,
+    };
+    if (read.follows !== undefined) {
+      this.trust.setContacts(read.follows);
+    }
+    if (read.mutes.pubkeys !== undefined) {
+      this.trust.setMutes(read.mutes.pubkeys);
+    }
+    if (read.mutes.events !== undefined) {
+      this.trust.setMutedEvents(read.mutes.events);
+    }
+  }
+
+  /** @param {string} pubkey - Normalized hex, or "" */
+  #switchViewer(pubkey) {
+    this.viewerPubkey = pubkey;
     this.decisionCache.clear();
     this.trust.clearViewerState();
     this.overrides.clearOverrides();
-    this.emit("viewer", { pubkey: normalized });
+    this.emit("viewer", { pubkey });
   }
 
   /**
@@ -1203,6 +1275,7 @@ export class GovernanceRuntime extends Emitter {
     return {
       blocks: this.trust.blocks,
       mutes: this.trust.mutes,
+      mutedEvents: this.trust.mutedEvents,
       overrides: this.overrides.toMap(),
     };
   }
