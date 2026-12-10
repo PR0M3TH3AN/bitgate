@@ -16,3 +16,6 @@ packages/site/dist/
 .env*
 .agents/private/
 .agents/state/
+
+# Release files (scripts/build-release.mjs)
+release/

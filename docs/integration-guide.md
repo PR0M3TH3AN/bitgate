@@ -472,7 +472,8 @@ publishing one that quietly fails to take effect.
 ## Pinning a vendored copy
 
 A static site copies `bitgate.js` onto its own origin (the widget's
-`packages/widget/dist/`, or the headless `packages/standalone/dist/`). Each
+`packages/widget/dist/`, or the headless `packages/standalone/dist/`), built
+from source or taken from a release download (`docs/releasing.md`). Each
 build writes `bitgate.json` next to it:
 
 ```json
