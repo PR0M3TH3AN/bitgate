@@ -245,6 +245,37 @@ if (decision[decision.axis].effect !== "allow") disableReplyButton();
   before. Anything else is a `TypeError` naming both. Existing callers need no
   change.
 
+### Explaining a decision: `explain`
+
+```js
+const why = runtime.explain({ item: listing, action: "buy", viewer });
+// why.text → "Payment is off because 1 person you trust reported this for spam."
+checkoutButton.title = why.text;
+```
+
+`runtime.explain(decisionOrRequest, { action?, axis?, words? })` takes a
+decision or a request as `evaluate` takes it. `explain(decision, …)` in
+`@bitgate/core` is the same without a runtime. It is pure and local: it reads
+only the decision, fetches nothing, and shows nothing the decision did not
+already hold, so `exposeEvidence` still decides whether contributor keys
+appear.
+
+| Field | Meaning |
+| --- | --- |
+| `action`, `axis` | the action, and the axis it reads (the decision's own, or `axisForAction`; with a runtime, the profile's `actionAxes`) |
+| `effect`, `governed` | that axis's effect; `governed` is false when no profile gate reaches the axis (a transaction on a feed) |
+| `causes` | the reasons that asked for this effect or a stronger one on this axis |
+| `softened` | what lowered it: the viewer's override, or a surface that blurs rather than hides |
+| `notes` | every other reason: counts below a threshold, a viewer's mute, a block that did not apply to a protected person |
+| `text` | one line in default English |
+| `stale` (runtime only) | the last load could not reach the relays, so the lists may be out of date |
+
+Each reason in a decision now carries `effects`, the effects it asked for per
+axis; that is how `explain` knows which reasons reached the axis it explains.
+The wording is `EXPLANATION_WORDS`. Pass `words: { effects, reasons }` to
+replace any phrase; reason phrases fill `{count}`, `{people}`, `{category}`,
+`{threshold}` and `{source}`, and drop a `[ … ]` part whose field is missing.
+
 ## 6. Define your roles
 
 Roles are application-defined bundles over a fixed capability vocabulary:

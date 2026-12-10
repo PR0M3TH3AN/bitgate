@@ -9,6 +9,7 @@ import {
   axisForAction,
   composeDecisions,
   evaluateTarget,
+  explain,
   getActorCapabilities,
   getTargetKey,
   hasCapability,
@@ -1427,6 +1428,31 @@ export class GovernanceRuntime extends Emitter {
       const oldest = decisions.keys().next().value;
       if (oldest !== undefined) decisions.delete(oldest);
     }
+  }
+
+  /**
+   * Why a decision came out as it did, for the axis an action reads.
+   *
+   * Takes a decision, or a request as {@link evaluate} takes it (`{ item,
+   * action?, viewer?, profile? }`), which is evaluated first. Pure and local:
+   * nothing is fetched. A named `action` reads the axis the decision's own
+   * profile gives it (`actionAxes`). `stale` is true when the last load could
+   * not reach the relays, so the lists behind the decision may be out of date.
+   *
+   * @param {any} decisionOrRequest
+   * @param {{ action?: string, axis?: import('@bitgate/core').DecisionAxis, words?: import('@bitgate/core').ExplanationWords }} [options]
+   * @returns {import('@bitgate/core').Explanation & { stale: boolean }}
+   */
+  explain(decisionOrRequest, options = {}) {
+    const decision =
+      decisionOrRequest !== null && typeof decisionOrRequest === "object" && "item" in decisionOrRequest
+        ? this.evaluate(decisionOrRequest)
+        : decisionOrRequest;
+    let axis = options.axis;
+    if (!axis && options.action && decision?.policyProfile && Object.hasOwn(this.policies.policy.profiles, decision.policyProfile)) {
+      axis = axisForAction(options.action, this.policies.policy.profiles[decision.policyProfile]);
+    }
+    return Object.freeze({ ...explain(decision, { ...options, axis }), stale: this.stale === true });
   }
 
   /**

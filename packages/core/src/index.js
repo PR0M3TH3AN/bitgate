@@ -66,6 +66,7 @@ export {
   NEUTRAL_POLICY,
   effectSeverity,
   maxEffect,
+  mergeReasons,
   createNeutralDecision,
   normalizeDimensionEffects,
   normalizeCategoryThresholds,
@@ -86,6 +87,8 @@ export {
   isDecisionAxis,
   normalizeActionAxes,
 } from "./actions.js";
+
+export { EXPLANATION_WORDS, explain } from "./explain.js";
 
 export {
   createApplicationAdapter,
@@ -138,6 +141,9 @@ export {
  * @typedef {import('./reasons.js').GovernanceReason} GovernanceReason
  * @typedef {import('./reasons.js').ReasonId} ReasonId
  * @typedef {import('./actions.js').DecisionAxis} DecisionAxis
+ * @typedef {import('./explain.js').Explanation} Explanation
+ * @typedef {import('./explain.js').ExplainedReason} ExplainedReason
+ * @typedef {import('./explain.js').ExplanationWords} ExplanationWords
  * @typedef {import('./evaluator.js').GovernanceSnapshot} GovernanceSnapshot
  * @typedef {import('./evaluator.js').ViewerState} ViewerState
  * @typedef {import('./evaluator.js').ReportRecord} ReportRecord

@@ -7,6 +7,24 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — `explain`: why a decision came out as it did
+
+- **`explain(decision, { action?, axis?, words? })`** (`@bitgate/core`) and
+  **`runtime.explain(decisionOrRequest, …)`** answer "why was this hidden?",
+  "why can't I reply?" and "why is checkout disabled?" for the axis an action
+  reads. The answer holds `effect`, `governed`, `causes` (the reasons that
+  asked for this effect or stronger), `softened` (a viewer's override, a
+  surface that blurs rather than hides), `notes` (every other reason) and a
+  default English `text`. The runtime's version also says `stale` when the
+  last load could not reach the relays, and uses the profile's `actionAxes`.
+- Pure and local: it reads only the decision and fetches nothing.
+- **Reasons carry `effects`**, the effects each asked for per axis, set where
+  the evaluator applies them and merged by ladder maximum when reasons are
+  combined (`mergeReasons`). Additive: no reason id changed.
+- **`EXPLANATION_WORDS`**: the default wording, frozen, with a phrase for every
+  reason id. It is not part of the stable contract: pass `words` to replace any
+  phrase.
+
 ### Added — one entry point: `evaluate({ item, action, viewer })`
 
 - **`runtime.evaluate({ item, action?, viewer?, profile? })`** (`@bitgate/runtime`)

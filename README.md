@@ -153,6 +153,14 @@ BitViewer object to decide for that person without changing the runtime, and
 reuse one object for a page of items so its decisions are cached. The older
 `runtime.evaluate(target, { profile })` still works.
 
+**Why: `explain`.** `runtime.explain({ item, action: "reply" })` (or
+`explain(decision)` from `@bitgate/core`) answers "why can't I reply?" for the
+axis that action reads: the effect, the reasons that caused it, what softened
+it, and a line such as *"Replies and reactions are off because the operator
+blocked this person."* It reads only the decision, so it fetches nothing. The
+reason ids are the stable contract; the English is a default you can replace
+with `words`.
+
 `setViewer` takes the shared **BitViewer v1** object, the same one BitFeed
 takes, so an app builds its viewer once and hands it to both. The reference is
 in [BitFeed's `docs/nostr.md`](https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md).

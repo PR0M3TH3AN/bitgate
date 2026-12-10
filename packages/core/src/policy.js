@@ -8,7 +8,7 @@
 // inspectable while being downranked and blocked from checkout, without
 // collapsing those states into a single "hidden" boolean.
 
-import { createReason, dedupeReasons } from "./reasons.js";
+import { createReason, dedupeReasons, reasonKey } from "./reasons.js";
 import { mergeEvidence } from "./evidence.js";
 import { normalizeActionAxes } from "./actions.js";
 
@@ -466,6 +466,35 @@ export function applyThresholds(count, thresholds) {
 }
 
 /**
+ * Deduplicate reasons, merging the effects each asked for by ladder maximum,
+ * so a reason seen twice (from two targets of one object, say) keeps the
+ * strongest effect it asked for on every axis.
+ *
+ * @param {GovernanceReason[]} reasons
+ * @returns {GovernanceReason[]}
+ */
+export function mergeReasons(reasons) {
+  /** @type {Map<string, DimensionEffects>} */
+  const merged = new Map();
+  for (const reason of reasons) {
+    if (!reason?.effects) continue;
+    const key = reasonKey(reason);
+    const into = merged.get(key) ?? {};
+    for (const [dimension, effect] of Object.entries(reason.effects)) {
+      const current = /** @type {Record<string, string>} */ (into)[dimension];
+      /** @type {Record<string, string>} */ (into)[dimension] = current
+        ? maxEffect(/** @type {any} */ (dimension), current, /** @type {string} */ (effect))
+        : /** @type {string} */ (effect);
+    }
+    merged.set(key, into);
+  }
+  return dedupeReasons(reasons).map((reason) => {
+    const effects = merged.get(reasonKey(reason));
+    return effects ? { ...reason, effects: { ...effects } } : reason;
+  });
+}
+
+/**
  * Apply dimension effects onto a decision, keeping the most severe value.
  * @param {GovernanceDecision} decision
  * @param {DimensionEffects} effects
@@ -505,7 +534,17 @@ export function applyEffects(decision, effects, reasons = []) {
   }
 
   if (reasons.length) {
-    decision.reasons = dedupeReasons([...decision.reasons, ...reasons]);
+    /** @type {DimensionEffects} */
+    const asked = {};
+    for (const dimension of /** @type {const} */ (["ranking", "visibility", "interaction", "transaction"])) {
+      if (effects[dimension]) {
+        /** @type {any} */ (asked)[dimension] = effects[dimension];
+      }
+    }
+    const tagged = Object.keys(asked).length
+      ? reasons.map((reason) => ({ ...reason, effects: { ...asked } }))
+      : reasons;
+    decision.reasons = mergeReasons([...decision.reasons, ...tagged]);
   }
 
   return decision;
@@ -567,7 +606,7 @@ export function composeDecisions(decisions) {
     composed.reasons = [...composed.reasons, ...decision.reasons];
   }
 
-  composed.reasons = dedupeReasons(composed.reasons);
+  composed.reasons = mergeReasons(composed.reasons);
 
   // Evidence is unioned rather than taken from the first decision: an object
   // governed by several targets must explain itself with everything that

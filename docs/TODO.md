@@ -147,12 +147,15 @@ holds BitGate's side of them.
 - [x] Make every decision explainable: every decision carries `reasons` and
       `evidence`.
 - [x] Return machine-readable reasons.
-- [ ] Return optional human-readable explanations without making UI copy part
-      of the stable machine contract. The engine emits no prose; applications
-      map reason IDs to their own words.
-- [ ] Support `gate.explain(decision)`.
-- [ ] Make it straightforward for applications to answer “Why was this
-      hidden?”, “Why can't I reply?” and “Why is checkout disabled?”.
+- [x] Return optional human-readable explanations without making UI copy part
+      of the stable machine contract: `explain(…).text`, from
+      `EXPLANATION_WORDS`, replaceable with `words`. The reason ids stay the
+      contract.
+- [x] Support `gate.explain(decision)`: `runtime.explain` and `explain` in
+      `@bitgate/core` (2026-12-09).
+- [x] Make it straightforward for applications to answer “Why was this
+      hidden?”, “Why can't I reply?” and “Why is checkout disabled?”:
+      `runtime.explain({ item, action })`, tested for all three.
 - [x] Include enough evidence references to audit a decision without exposing
       unnecessary private viewer data (`evidence`, with contributor keys only
       where a profile sets `exposeEvidence`; the owner kept that default on
@@ -162,7 +165,10 @@ holds BitGate's side of them.
       A reason names what was seen (`trusted-report`, with its category, count,
       threshold and source); the action is the axis effect.
 - [ ] Define stable explanation behavior for conflicting signals, unavailable
-      evidence, expired policies, and fail-open/fail-closed choices.
+      evidence, expired policies, and fail-open/fail-closed choices. Settled:
+      conflicting signals (`causes`, `softened`, `notes`, and a block that did
+      not apply to a protected person) and unavailable evidence (`stale`).
+      Expired policies and fail-open/fail-closed wait for the fail defaults.
 
 ## Priority 6 — Documentation
 
@@ -198,8 +204,8 @@ Open:
 
 - [ ] Add unit tests for canonical decision-axis independence, stable reason
       codes, legacy verdict mapping, policy precedence, and explainability.
-      Reason codes and axis composition have tests; legacy mapping, precedence
-      across policies and `explain` have none yet.
+      Reason codes, axis composition and `explain` have tests; legacy mapping
+      and precedence across policies have none yet.
 - [ ] Add tests for signed policy verification, malformed policies, unknown
       schema versions, expired policies, and ambiguous evidence. Refused and
       malformed root policies are tested (`packages/runtime/test/runtime.test.js`);
@@ -228,8 +234,8 @@ unchanged.
       JSDoc types checked by `tsc`, declarations built per package
       (`npm run build:types`), and `normalize*` functions that refuse bad input
       at run time.
-- [ ] Decide whether `gate.explain(decision)` is pure/local only or may resolve
-      additional evidence asynchronously.
+- [x] Decide whether `gate.explain(decision)` is pure/local only or may resolve
+      additional evidence asynchronously: pure and local.
 - [ ] Decide default fail-open/fail-closed behavior per axis and per action.
       Settled so far: without a signature check all administrative state is
       refused, and an allow-only list that cannot be read allows nothing.
