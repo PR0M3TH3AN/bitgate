@@ -166,8 +166,30 @@ button teaches nothing about the authority model. The command layer enforces
 the same check independently — the UI is an explanation, never the gate.
 
 **Styling is yours.** Elements expose `part` attributes and inherit `color` and
-`font` from the host. Override the CSS custom properties (`--gov-fg`,
-`--gov-surface`, `--gov-warn`, `--gov-danger`, `--gov-radius`) or target parts:
+`font` from the host. Set the theme tokens anywhere above the elements, once
+for the whole page:
+
+```css
+:root {
+  --bitgate-warn: #a16207;
+  --bitgate-radius: 4px;
+}
+```
+
+| Token | Default | Used for |
+| --- | --- | --- |
+| `--bitgate-fg` | `currentColor` | text, and a button's border on hover |
+| `--bitgate-muted` | `currentColor` at 60% | reason lines |
+| `--bitgate-border` | `currentColor` at 20% | button and table borders |
+| `--bitgate-surface` | the canvas, 4% toward `currentColor` | button background |
+| `--bitgate-warn` | `#b45309` | warnings, and "showing cached state" |
+| `--bitgate-danger` | `#b91c1c` | reserved for errors |
+| `--bitgate-radius` | `8px` | button corners |
+
+The older `--gov-*` names still work, but only set on the element itself
+(`bitgate-veil { --gov-warn: … }`), because each element sets its own `--gov-*`
+defaults. Where both are set, `--bitgate-*` wins. `THEME_DEFAULTS` and
+`themeVar(name)` are exported for elements of your own. Or target parts:
 
 ```css
 bitgate-veil::part(veil) { border: 1px solid red; }

@@ -269,6 +269,21 @@ toBitvidModeration(decision, { rest }); // the same object back</code></pre>
       <tr><td><code>bitgate-admin-panel</code></td><td>Effective state, attribution, and controls</td></tr>
     </tbody>
   </table>
+
+  <h3>Styling them</h3>
+  <p>
+    The elements inherit your font and text colour. To change the rest, set
+    the theme tokens once for the whole page:
+    <code>--bitgate-fg</code>, <code>--bitgate-muted</code>,
+    <code>--bitgate-border</code>, <code>--bitgate-surface</code>,
+    <code>--bitgate-warn</code>, <code>--bitgate-danger</code> and
+    <code>--bitgate-radius</code>. Each element's parts can also be styled
+    with <code>::part()</code>.
+  </p>
+  <pre><code>:root {
+  --bitgate-warn: #a16207;
+  --bitgate-radius: 4px;
+}</code></pre>
 </section>
 
 <section class="container narrow">

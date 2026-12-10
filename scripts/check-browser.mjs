@@ -8,6 +8,8 @@
  * - `widget.html` imports the drop-in elements (`packages/widget`) and drives
  *   `<bitgate-veil>`: hidden and revealed with Show anyway, blurred, Show
  *   anyway withheld with a reason line, and held while the lists are unread.
+ *   It also checks the theme tokens: the defaults, `--gov-*` on an element,
+ *   and `--bitgate-*` set on the page root, which wins.
  *
  * Both pages load the bundles the way docs/integration-guide.md says to pin
  * a vendored copy: an import map gives each file the sha384 from its
@@ -185,6 +187,23 @@ writeFileSync(
   check("a hidden item isn't visible", !content("hidden").checkVisibility());
   const button = veil("hidden").shadowRoot.querySelector("#reveal");
   check("a hide offers Show anyway", button, button?.textContent);
+
+  // Theme tokens, on the Show anyway button and the reason line.
+  const radius = () => button ? getComputedStyle(button).borderTopLeftRadius : "";
+  const sealedReason = () => veil("sealed").shadowRoot.querySelector('[part="reason"]');
+  const muted = () => getComputedStyle(sealedReason()).color;
+  const defaultMuted = muted();
+  check("the default radius is unchanged", radius() === "8px", radius());
+  veil("hidden").style.setProperty("--gov-radius", "5px");
+  check("--gov-* on the element still works", radius() === "5px", radius());
+  document.documentElement.style.setProperty("--bitgate-radius", "3px");
+  check("--bitgate-* on the page root reaches the element, and wins", radius() === "3px", radius());
+  document.documentElement.style.setProperty("--bitgate-muted", "rgb(1, 2, 3)");
+  check("--bitgate-* themes the reason line too", muted() === "rgb(1, 2, 3)", muted());
+  veil("hidden").style.removeProperty("--gov-radius");
+  document.documentElement.style.removeProperty("--bitgate-radius");
+  document.documentElement.style.removeProperty("--bitgate-muted");
+  check("and removing it restores the defaults", radius() === "8px" && muted() === defaultMuted, radius() + " " + muted());
   let revealed = false;
   veil("hidden").addEventListener("bitgate:revealed", () => { revealed = true; });
   button?.click();

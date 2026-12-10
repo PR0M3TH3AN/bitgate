@@ -533,9 +533,10 @@ NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 ## Housekeeping
 
 - [ ] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
-  `VERSION`). Its lockfile part is already on `main`; the `VERSION` part is
-  rebuilt fresh (version and integrity metadata, 2026-12-10). Left: the CSS
-  tokens as their own PR, then close PR 1 linking both.
+  `VERSION`). Its lockfile part is already on `main`. Both other parts are
+  rebuilt fresh: version and integrity metadata, and the `--bitgate-*` theme
+  tokens (2026-12-10). Left: close PR 1 with links to both, which is the
+  orchestrator's or the owner's step.
 - [x] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
   the repository root into `docs/`, or retire it now that `docs/checkpoints.md`
   records what was built: moved to `docs/history/extraction-plan.md`, marked as

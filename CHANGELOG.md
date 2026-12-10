@@ -7,6 +7,17 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: `--bitgate-*` theme tokens for the elements
+
+- `--bitgate-fg`, `-muted`, `-border`, `-surface`, `-warn`, `-danger` and
+  `-radius`, set anywhere above the elements (`:root` themes a whole page).
+  The defaults are unchanged, so a page that sets nothing looks the same.
+- The older `--gov-*` names still work, set on the element itself.
+  Where both are set, `--bitgate-*` wins.
+- `THEME_DEFAULTS` and `themeVar(name)` are exported from the widget.
+- `npm run check:browser` checks the cascade in Chrome: the defaults,
+  `--gov-*` on an element, and `--bitgate-*` on the page root.
+
 ### Added: version and integrity metadata for the browser bundles
 
 - `VERSION` and `BUILD` are exported from `@bitgate/core`, the widget bundle
