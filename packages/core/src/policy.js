@@ -10,6 +10,7 @@
 
 import { createReason, dedupeReasons } from "./reasons.js";
 import { mergeEvidence } from "./evidence.js";
+import { normalizeActionAxes } from "./actions.js";
 
 /**
  * @typedef {import('./reasons.js').GovernanceReason} GovernanceReason
@@ -106,6 +107,7 @@ export function maxEffect(dimension, a, b) {
  * @property {Record<string, CategoryThresholds>} [reports] - Report thresholds by category ("default" applies to unlisted categories)
  * @property {Record<string, CategoryThresholds>} [mutes] - Trusted-mute thresholds by category ("default" applies to totals)
  * @property {number} [muteWindowSeconds] - Trusted mutes older than this are ignored (0 disables expiry)
+ * @property {Record<string, import('./actions.js').DecisionAxis>} [actionAxes] - Per-action override of `ACTION_AXES`
  */
 
 /**
@@ -303,6 +305,11 @@ export function normalizePolicyProfile(profile) {
       throw new Error(`${location}: muteWindowSeconds must be >= 0`);
     }
     normalized.muteWindowSeconds = Math.floor(window);
+  }
+
+  const actionAxes = normalizeActionAxes(profile.actionAxes, location);
+  if (actionAxes) {
+    normalized.actionAxes = actionAxes;
   }
 
   if (profile.bypassHideCeiling !== undefined) {

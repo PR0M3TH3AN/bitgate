@@ -137,9 +137,21 @@ const runtime = createBitGate({
 runtime.setViewer({ pubkey: viewerPubkey, follows: followList, mutes: { pubkeys: mutedKeys } });
 await runtime.loadAdministrativeState();
 
-const decision = runtime.evaluate({ type: "user", pubkey: authorPubkey }, { profile: "feed" });
+const decision = runtime.evaluate({ item: note, action: "view" });
 if (decision.visibility.effect === "hide") return null;
 ```
+
+**One entry point: `evaluate({ item, action, viewer })`.** `item` is a signed
+Nostr event (judged as its note, its author and, for an addressable kind, its
+address), a target, or a hex key, npub, note1 or naddr. `action` picks the
+profile of that name when the policy has one, and says which axis to read
+(`decision.axis`): `view` → visibility; `reply`, `react`, `repost`, `quote` →
+interaction; `buy`, `zap`, `tip` → transaction; anything else → visibility
+(`ACTION_AXES` in `@bitgate/core`; a profile may override it with
+`actionAxes`). The decision keeps all four axes. `viewer` is optional: pass a
+BitViewer object to decide for that person without changing the runtime, and
+reuse one object for a page of items so its decisions are cached. The older
+`runtime.evaluate(target, { profile })` still works.
 
 `setViewer` takes the shared **BitViewer v1** object, the same one BitFeed
 takes, so an app builds its viewer once and hands it to both. The reference is

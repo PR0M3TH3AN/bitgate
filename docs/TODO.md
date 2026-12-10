@@ -37,16 +37,17 @@ holds BitGate's side of them.
 
 ## Priority 2 — Canonical API
 
-- [ ] Establish one obvious entry point, for example:
+- [x] Establish one obvious entry point (2026-12-09):
 
-      const decision = await gate.evaluate({
-        viewer,
+      const decision = runtime.evaluate({
         item,
-        action: "view"
+        action: "view",
+        viewer
       });
 
-      Today the entry points are `runtime.evaluate(target, { profile })` and
-      `evaluateTarget` in `@bitgate/core`.
+      `item` is a Nostr event, a target, or a key or link; `action` names
+      the profile and the axis to read (`ACTION_AXES`); `viewer` is optional
+      and cached per object. See `docs/integration-guide.md`.
 
 - [x] Standardize decision output (`GovernanceDecision` in
       `packages/core/src/policy.js`):
@@ -173,9 +174,10 @@ holds BitGate's side of them.
 - [ ] Document the difference between hide, downrank, warn, interaction deny
       and transaction deny. ADR 0001 lists the ladders without saying what each
       step means for a visitor.
-- [ ] Document the canonical API in relation to the existing package APIs and
-      how current consumers migrate without a forced rewrite. Waits for the
-      canonical API above.
+- [x] Document the canonical API in relation to the existing package APIs and
+      how current consumers migrate without a forced rewrite: the older
+      `evaluate(target, { profile })` works unchanged, and the integration
+      guide says how the forms are told apart.
 - [x] Document the security and privacy boundaries of local policy evaluation,
       signed Nostr policies, and remotely supplied evidence (`docs/security.md`).
 - [ ] Lead the README with the general policy-engine framing and add one or two
