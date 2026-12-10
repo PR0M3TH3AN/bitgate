@@ -101,10 +101,16 @@ holds BitGate's side of them.
 - [x] Avoid requiring BitGate-specific conversions when data already comes
       from BitLogin or Nostr: keys are hex or npub, lists are plain string
       arrays.
-- [ ] Define optional versus required context fields and safe defaults for
-      missing, stale, or unavailable context. Settled: every field is
-      optional, a missing field is not known (the cache may fill it), and `[]`
-      is known empty. Stale context is not settled.
+- [x] Define optional versus required context fields and safe defaults for
+      missing, stale, or unavailable context. Every field is optional, a
+      missing field is not known (the cache may fill it), and `[]` is known
+      empty. Stale: the newest copy is used at any age, and its age is shown
+      (`runtime.savedAt`, `explain().asOf`); a failed load is retried quietly
+      while a saved copy is in use. The viewer object's freshness is the
+      application's call (the orchestrator, 2026-12-10).
+- [ ] When an application asks: an age limit on saved copies,
+      `maxCacheAgeSeconds`, off by default. Older copies would count as
+      missing: the operator's lists held, the viewer's fields unknown.
 - [x] Keep context normalization separate from policy evaluation so applications
       can pass through native BitLogin/Nostr structures without needless copying
       (`readViewer`; `runtime.viewer` is the object as given, uncopied).

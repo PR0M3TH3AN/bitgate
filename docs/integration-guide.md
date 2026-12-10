@@ -192,10 +192,21 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
 - **Allowlist mode** (`requireAllowlist`): while the allow list is unread, the
   reason is `lists-unread` (category `allow-list`), not `allowlist-miss`. It
   stays closed either way.
-- **Relays down, saved copy in hand:** the saved lists apply and nothing waits.
-  `explain` says `stale: true`. A known-empty answer is saved too, so the next
-  load is instant. A copy saved before this release records nothing as read,
-  so it waits for one load.
+- **Relays down, saved copy in hand:** the saved lists apply and nothing waits,
+  however old the copy is. `explain` says `stale: true`, and `asOf` (unix
+  seconds) says when the copy was saved, for as long as no load has replaced
+  it this session. A known-empty answer is saved too, so the next load is
+  instant. A copy saved before this release records nothing as read, so it
+  waits for one load.
+- **Tried again quietly:** when a load fails while the lists come from a saved
+  copy, the runtime loads again in the background at 5 s, 30 s and 2 min, then
+  every 5 min, until relays answer. A failed retry throws nothing; it emits
+  `stale` like any failed load, and each retry emits `load-retried` with
+  `{ attempt, ok }`. A load the application starts takes the place of the
+  pending retry, and `destroy()` stops it. `loadRetryDelays` on
+  `createBitGate` sets the delays in milliseconds (the last one repeats), and
+  `[]` turns retrying off. With no saved copy, nothing retries by itself: the
+  veil's Retry button, or the application, loads again.
 - **No signature check:** administrative lists can't be read without
   `verifySignature` (or `trustUnsignedEvents: true`, for local tests only), so
   everything waits. The console names the missing setting.
@@ -289,6 +300,14 @@ this is what BitGate does with it:
   BitGate had stays. Entries that are not keys are dropped.
 - **`runtime.viewer` is the object as given,** uncopied, so it can be passed on
   to BitFeed unchanged. With a key it is `{ pubkey }`.
+- **Old is not missing.** A saved copy is used at any age, for the operator's
+  lists and for the viewer's own follows, mutes, blocks and choices: the
+  newest copy BitGate has is better than none, and a mute the viewer chose
+  doesn't go out of date. `runtime.savedAt` (also in `describe()`) gives when
+  each copy read back was saved, `{ lists, viewer }` in unix seconds, or
+  `null`. A load, or a field the viewer object gives, replaces it. How fresh
+  the viewer object itself is stays the application's call, as in BitFeed:
+  BitGate takes what it is given as current.
 - `readViewer(viewer)` (`@bitgate/runtime`) reads one without a runtime.
 
 ### One entry point: `evaluate({ item, action, viewer })`
@@ -357,6 +376,7 @@ appear.
 | `notes` | every other reason: counts below a threshold, a viewer's mute, a block that did not apply to a protected person |
 | `text` | one line in default English |
 | `stale` (runtime only) | the last load could not reach the relays, so the lists may be out of date |
+| `asOf` (runtime only) | when the saved copy the operator's lists come from was saved (unix seconds); absent once a load has replaced it |
 
 Each reason in a decision now carries `effects`, the effects it asked for per
 axis; that is how `explain` knows which reasons reached the axis it explains.

@@ -147,6 +147,9 @@ function deepFreeze(value) {
 /** @param {NostrEvent} event @returns {string} The d tag's value, or "" */
 const getDTag = (event) => (Array.isArray(event.tags) ? event.tags.find((tag) => Array.isArray(tag) && tag[0] === "d")?.[1] : undefined) ?? "";
 
+/** Quiet retries of a failed load: 5 s, 30 s, 2 min, then every 5 min. */
+const DEFAULT_LOAD_RETRY_DELAYS = Object.freeze([5_000, 30_000, 120_000, 300_000]);
+
 /**
  * Whether a copy loses to one already taken: older, or the same age with the
  * larger id (the loader's selectReplaceable order).
@@ -178,6 +181,18 @@ export class GovernanceRuntime extends Emitter {
    * @type {{ created_at: number, id: string } | null}
    */
   #policyCopy = null;
+  /**
+   * When each saved copy read back by hydrate() was saved (unix seconds), or
+   * null when none was read. `listsInUse` stays set only while the operator's
+   * lists come from that copy: a load that succeeds clears it.
+   */
+  #savedCopies = {
+    lists: /** @type {number | null} */ (null),
+    viewer: /** @type {number | null} */ (null),
+    listsInUse: /** @type {number | null} */ (null),
+  };
+  /** The pending quiet retry of a failed load, and how many have run. */
+  #loadRetry = { timer: /** @type {ReturnType<typeof setTimeout> | null} */ (null), attempt: 0 };
   /**
    * The newest root role document taken this session; an older copy never
    * replaces it.
@@ -211,6 +226,10 @@ export class GovernanceRuntime extends Emitter {
    *   list could hide (default true). Not knowing is not allowing.
    * @param {Pick<Console, "info" | "error">} [options.logger] - Where the two
    *   console messages about the operator's lists go (default `console`)
+   * @param {readonly number[]} [options.loadRetryDelays] - When a load fails
+   *   while the operator's lists come from a saved copy, how long to wait
+   *   before each quiet retry, in milliseconds; the last delay repeats.
+   *   Default `[5000, 30000, 120000, 300000]`; `[]` turns retrying off.
    */
   constructor({
     applicationId,
@@ -231,6 +250,7 @@ export class GovernanceRuntime extends Emitter {
     maxMuteLists = 5_000,
     holdWhileUnread = true,
     logger = globalThis.console,
+    loadRetryDelays = DEFAULT_LOAD_RETRY_DELAYS,
   }) {
     super();
 
@@ -254,6 +274,10 @@ export class GovernanceRuntime extends Emitter {
     // is held: not shown, no replies, no payment. See listsState.
     this.holdWhileUnread = holdWhileUnread !== false;
     this.logger = logger;
+    /** @type {readonly number[]} */
+    this.loadRetryDelays = Array.isArray(loadRetryDelays)
+      ? loadRetryDelays.filter((delay) => Number.isFinite(delay) && delay >= 0)
+      : DEFAULT_LOAD_RETRY_DELAYS;
     /**
      * Where the operator's lists stand: `"waiting"` until a load has finished,
      * `"read"` once every list is read (found, known empty, or supplied), and
@@ -836,6 +860,12 @@ export class GovernanceRuntime extends Emitter {
           read: Array.isArray(admin.listsRead) ? admin.listsRead : [],
         });
       }
+      const savedAt = Number.isFinite(admin.savedAt) ? Number(admin.savedAt) : null;
+      this.#savedCopies.lists = savedAt;
+      // Until a load succeeds this session, the lists in use are this copy.
+      if (this.lastLoadedAt === 0) {
+        this.#savedCopies.listsInUse = savedAt;
+      }
       restored = true;
     }
 
@@ -858,6 +888,7 @@ export class GovernanceRuntime extends Emitter {
         for (const [key, override] of viewer.overrides ?? []) {
           this.overrides.set(key, override);
         }
+        this.#savedCopies.viewer = Number.isFinite(viewer.savedAt) ? Number(viewer.savedAt) : null;
         restored = true;
       }
     }
@@ -918,6 +949,8 @@ export class GovernanceRuntime extends Emitter {
    * @returns {Promise<number>} Number of events ingested
    */
   async loadAdministrativeState({ authors, hydrateFirst = true, persistAfter = true } = {}) {
+    // A load the application asks for stands in for a pending quiet retry.
+    this.#cancelLoadRetry();
     if (hydrateFirst) {
       await this.hydrate();
     }
@@ -968,6 +1001,7 @@ export class GovernanceRuntime extends Emitter {
       this.stale = true;
       this.#settleListsState();
       this.emit("stale", { reason: "relay-unreachable", error: String(error) });
+      this.#scheduleLoadRetry({ authors, persistAfter });
       throw error;
     }
 
@@ -1011,6 +1045,8 @@ export class GovernanceRuntime extends Emitter {
 
     this.stale = false;
     this.lastLoadedAt = this.now();
+    this.#savedCopies.listsInUse = null;
+    this.#loadRetry.attempt = 0;
     this.#settleListsState();
 
     if (persistAfter) {
@@ -1018,6 +1054,61 @@ export class GovernanceRuntime extends Emitter {
     }
 
     return effective.length;
+  }
+
+  /**
+   * After a failed load, while the operator's lists come from a saved copy,
+   * try again quietly: at each of `loadRetryDelays` in turn, then every last
+   * one, until a load succeeds, the application loads itself, or destroy().
+   * A failed retry throws nothing; it emits `stale` like any failed load.
+   *
+   * @param {{ authors?: string[], persistAfter?: boolean }} options
+   */
+  #scheduleLoadRetry(options) {
+    const delays = this.loadRetryDelays;
+    if (this.destroyed || !delays.length || this.#savedCopies.listsInUse === null) {
+      return;
+    }
+    const delay = delays[Math.min(this.#loadRetry.attempt, delays.length - 1)];
+    this.#loadRetry.attempt += 1;
+    const timer = setTimeout(() => {
+      this.#loadRetry.timer = null;
+      if (this.destroyed) return;
+      const attempt = this.#loadRetry.attempt;
+      this.loadAdministrativeState({ ...options, hydrateFirst: false })
+        .then(() => this.emit("load-retried", { attempt, ok: true }))
+        .catch(() => this.emit("load-retried", { attempt, ok: false }));
+    }, delay);
+    // A retry alone never keeps a Node process alive.
+    /** @type {any} */ (timer)?.unref?.();
+    this.#loadRetry.timer = timer;
+  }
+
+  #cancelLoadRetry() {
+    if (this.#loadRetry.timer !== null) {
+      clearTimeout(this.#loadRetry.timer);
+      this.#loadRetry.timer = null;
+    }
+  }
+
+  /**
+   * When the saved copies read back were saved, unix seconds, or null when
+   * none was read. `lists` is the copy of the operator's lists and roles,
+   * `viewer` the viewer's follows, mutes, blocks and choices. A copy is used at
+   * any age; a load, or a field the viewer object gives, replaces it.
+   * @returns {{ lists: number | null, viewer: number | null }}
+   */
+  get savedAt() {
+    return { lists: this.#savedCopies.lists, viewer: this.#savedCopies.viewer };
+  }
+
+  /**
+   * When the saved copy the operator's lists come from was saved, while no
+   * load has replaced it this session; otherwise undefined.
+   * @returns {number | undefined}
+   */
+  get listsAsOf() {
+    return this.#savedCopies.listsInUse ?? undefined;
   }
 
   /**
@@ -1664,10 +1755,12 @@ export class GovernanceRuntime extends Emitter {
    * nothing is fetched. A named `action` reads the axis the decision's own
    * profile gives it (`actionAxes`). `stale` is true when the last load could
    * not reach the relays, so the lists behind the decision may be out of date.
+   * `asOf` (unix seconds) is there when the operator's lists come from a saved
+   * copy that no load has replaced this session: when that copy was saved.
    *
    * @param {any} decisionOrRequest
    * @param {{ action?: string, axis?: import('@bitgate/core').DecisionAxis, words?: import('@bitgate/core').ExplanationWords }} [options]
-   * @returns {import('@bitgate/core').Explanation & { stale: boolean }}
+   * @returns {import('@bitgate/core').Explanation & { stale: boolean, asOf?: number }}
    */
   explain(decisionOrRequest, options = {}) {
     const decision =
@@ -1678,7 +1771,12 @@ export class GovernanceRuntime extends Emitter {
     if (!axis && options.action && decision?.policyProfile && Object.hasOwn(this.policies.policy.profiles, decision.policyProfile)) {
       axis = axisForAction(options.action, this.policies.policy.profiles[decision.policyProfile]);
     }
-    return Object.freeze({ ...explain(decision, { ...options, axis }), stale: this.stale === true });
+    const asOf = this.listsAsOf;
+    return Object.freeze({
+      ...explain(decision, { ...options, axis }),
+      stale: this.stale === true,
+      ...(asOf === undefined ? {} : { asOf }),
+    });
   }
 
   /**
@@ -1898,6 +1996,8 @@ export class GovernanceRuntime extends Emitter {
       activeTargets: this.activeTargets.size,
       stale: this.stale,
       lastLoadedAt: this.lastLoadedAt,
+      savedAt: this.savedAt,
+      listsAsOf: this.listsAsOf,
       signatureVerification: this.verifySignature ? "enabled" : "disabled",
       ...this.diagnostics,
       // Derived from live state, so it is computed after the counters rather
@@ -1917,6 +2017,7 @@ export class GovernanceRuntime extends Emitter {
       return;
     }
     this.destroyed = true;
+    this.#cancelLoadRetry();
 
     for (const subscription of Array.from(this.subscriptions)) {
       subscription.close();

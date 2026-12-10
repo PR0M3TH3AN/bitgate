@@ -207,6 +207,13 @@ replyButton.title = why.text;
     says so once and everyone is shown. To have no one blocked, publish your
     lists empty with <code>bitgate lists new</code>.
   </p>
+  <p>
+    If the relays are down but the page has a saved copy of the lists from an
+    earlier visit, that copy applies, however old, and nothing waits.
+    <code>explain().asOf</code> says when it was saved, and BitGate keeps
+    trying the relays quietly in the background (5&nbsp;s, 30&nbsp;s,
+    2&nbsp;min, then every 5&nbsp;min) until they answer.
+  </p>
   <h3>Coming from BitVid</h3>
   <pre><code>import { fromBitvidModeration, toBitvidModeration } from "@bitgate/bitvid-compat";
 const { decision, rest } = fromBitvidModeration(video.moderation);
