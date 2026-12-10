@@ -528,9 +528,10 @@ NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 - [ ] Finish or close draft PR 1 (`--bitgate-*` CSS tokens and a build-time
   `VERSION`). Its lockfile part is already on `main`; the `VERSION` part
   belongs with "version and integrity metadata" above.
-- [ ] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
+- [x] Move `Nostr Governance Extraction and Multi-App Integration Plan.md` from
   the repository root into `docs/`, or retire it now that `docs/checkpoints.md`
-  records what was built.
+  records what was built: moved to `docs/history/extraction-plan.md`, marked as
+  history (2026-12-10).
 - [ ] A vitest worker RPC timeout, seen once under very heavy load (PR 20,
   load 44 on 8 cores). The rerun passed; nothing was changed.
 

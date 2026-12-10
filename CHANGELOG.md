@@ -16,6 +16,15 @@ public API changes with it.
 - `bitgate lists add` warns when a list would grow past 64 KiB, the size many
   relays refuse, and `--json` reports `sizeBytes`.
 
+### Housekeeping: the original plan moves to docs/history
+
+- `Nostr Governance Extraction and Multi-App Integration Plan.md` moves from
+  the repository root to `docs/history/extraction-plan.md`, unchanged apart
+  from a note on top saying it's history and pointing at the checkpoints, the
+  TODO and the integration guide.
+- `docs/checkpoints.md` called the licence GPL-3.0-or-later; it has been MIT
+  since 2026-11-21, and now says so.
+
 ### Site: the gates beyond moderation
 
 - The home page keeps its moderation-first title and eyebrow, and adds one
