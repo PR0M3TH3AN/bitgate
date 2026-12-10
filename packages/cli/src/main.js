@@ -54,6 +54,12 @@ which a reader can't tell from "not read yet"; an empty one reads as "nothing on
 Without --yes, add, remove and new only show what would change: nothing is signed or sent.
 --key-file is read only by this process and never printed; it must not be readable by other users (chmod 600).`;
 
+/**
+ * Many relays refuse events larger than this (strfry's default, for one).
+ * Readers take a list of any length; this only warns the writer.
+ */
+const RELAY_EVENT_BYTES = 64 * 1024;
+
 const BOOLEAN_FLAGS = new Set(["yes", "new", "json", "help"]);
 const VALUE_FLAGS = new Set(["key-file", "operator", "namespace", "relays"]);
 
@@ -306,6 +312,9 @@ async function change(context, op, word, input) {
     return 0;
   }
 
+  // The signed event adds its id, pubkey, sig and created_at, about 250 bytes.
+  const sizeBytes = Buffer.byteLength(JSON.stringify(plan.template)) + 250;
+  summary.sizeBytes = sizeBytes;
   const lines = [
     `${word} — ${OPERATOR_LISTS[word].what} (kind ${kind}, d ${d})${plan.created ? ", NEW LIST" : ""}`,
     `  before: ${plan.before.length} entr${plan.before.length === 1 ? "y" : "ies"}${chosen.current ? ` (event ${chosen.current.id})` : ""}`,
@@ -313,6 +322,12 @@ async function change(context, op, word, input) {
     ...plan.removed.map((value) => `  - ${shown(word, value)}`),
     `  after:  ${plan.after.length} entr${plan.after.length === 1 ? "y" : "ies"}`,
   ];
+  if (sizeBytes > RELAY_EVENT_BYTES) {
+    lines.push(
+      `  warning: the list is now about ${Math.ceil(sizeBytes / 1024)} KiB; many relays refuse events over ${RELAY_EVENT_BYTES / 1024} KiB.` +
+        " Readers take any length, but check which relays accept it below.",
+    );
+  }
   return await showOrSend(context, { word, plan, lines, summary, operator, key });
 }
 

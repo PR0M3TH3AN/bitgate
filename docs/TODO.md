@@ -419,9 +419,11 @@ The design was agreed with it; the record is `docs/reports/2026-11-21-lists-answ
   list `d`).
 - [ ] On hold: hidden (encrypted) lists, which need a group key. That is a new
   version; it waits for NSWP's sealed kind.
-- [ ] Decide whether application-wide lists get an entry cap. Refusing a long
+- [x] Decide whether application-wide lists get an entry cap. Refusing a long
   block list unblocks everyone on it. (Scoped lists are capped at 2,000
-  entries, `MAX_SCOPED_LIST_ENTRIES`.)
+  entries, `MAX_SCOPED_LIST_ENTRIES`.) No cap: readers read every entry, and
+  `bitgate lists add` warns past 64 KiB, the size many relays refuse
+  (`docs/governance-lists.md`, "Application-wide lists"; 2026-12-10).
 
 ## Requests from BitPortal / NSWP (2026-11-17)
 
