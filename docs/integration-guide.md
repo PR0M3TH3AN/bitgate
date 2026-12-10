@@ -218,6 +218,16 @@ render and button press.
 **Exposing evidence everywhere.** `exposeEvidence` is off by default for a
 reason: public surfaces get counts, appeal surfaces get identities.
 
+**Opening the page from disk.** `bitgate.js` (the widget and the standalone
+file alike) is an ES module. On a page opened as `file://`, Chrome and Safari
+(WebKit) refuse module scripts: the console reports that origin `null` is
+blocked by CORS, nothing loads, and no BitGate element is defined. Firefox loads
+modules from the page's own folder or below. Serve the page instead, even
+locally: `python3 -m http.server 8000` and then `http://localhost:8000/`, or any
+static server. In this repository, `npm run dev:site` serves the site at
+`http://localhost:4174`. (Checked 2026-12-09 with Chrome 158, Firefox 161 and
+Playwright's WebKit.)
+
 **Assuming an allowlist implies trust.** Being allowed to publish grants no
 trust, no moderator authority, and no immunity from personal blocks. The two
 systems are deliberately separate.

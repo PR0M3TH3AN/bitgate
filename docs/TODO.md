@@ -31,8 +31,9 @@ holds BitGate's side of them.
       localhost development without requiring a framework or bundler. The
       widget's `bitgate.js` is served by bitgate.vercel.app and by
       `npm run dev:site`.
-- [ ] Document `file://` limitations and the recommended local development
-      server path.
+- [x] Document `file://` limitations and the recommended local development
+      server path: the README, the integration guide ("Common mistakes") and
+      the site's docs page (2026-12-09).
 
 ## Priority 2 — Canonical API
 
