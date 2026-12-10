@@ -243,7 +243,11 @@ Open:
 - [x] Test the npm package and ES-module import paths from a clean consumer
       project: `npm run check:consumer` (`scripts/check-consumer.mjs`), in CI.
       It found runtime's types needing `@types/node`, fixed (2026-12-10).
-- [ ] Test the definition-of-done examples against the published artifact.
+- [x] Test the definition-of-done examples against the published artifact:
+      `npm run check:release` unpacks the release files and runs every
+      browser check against them, the definition of done (`dod.html`)
+      included; the release workflow runs it on what it attaches
+      (2026-12-10).
 
 ## Definition of done
 

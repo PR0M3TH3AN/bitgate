@@ -41,7 +41,9 @@ Requires Node >= 22. Install with `npm ci` (or `npm install`).
   `npm run build:types`, `npm run build:standalone`, `npm run check:consumer`,
   `npm run build:widget` and `npm run check:browser` on Node 22 — match that
   locally before pushing.
-- `npm run build:release` packs both bundles into `release/` (git-ignored).
+- `npm run build:release` packs both bundles into `release/` (git-ignored);
+  `npm run check:release` builds, unpacks and checks them (`--dir` for files
+  already there).
   Pushing a `v*` tag drafts a GitHub Release (`.github/workflows/release.yml`).
   Never push a tag or publish a release yourself: that is the owner's step
   (`docs/releasing.md`).

@@ -27,6 +27,15 @@
  * network. Every check runs in the page and reports back; any uncaught page
  * error fails the run.
  *
+ * - `dod.html` is the definition of done (docs/TODO.md): the drop-in file,
+ *   given a viewer, an item and an action, returns the same decision every
+ *   time, in every form of the item, and explains it.
+ *
+ * The files checked are the two builds in packages/*\/dist, or the folders
+ * named by BITGATE_WIDGET_DIR and BITGATE_STANDALONE_DIR, each holding a
+ * `bitgate.js` and its `bitgate.json` (scripts/check-release.mjs points them
+ * at a release's unpacked archives).
+ *
  * Needs `npm run build:widget` and `npm run build:standalone` first, and
  * Chrome or Chromium: the installed Chrome by default
  * (BITGATE_BROWSER=chromium uses Playwright's own Chromium, after
@@ -37,7 +46,7 @@
 import { createServer } from "node:http";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
@@ -45,35 +54,37 @@ import { chromium } from "playwright-core";
 import { integrityOf } from "./bundle-meta.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const dirOf = (/** @type {string|undefined} */ given, /** @type {string} */ fallback) => (given ? resolve(given) : join(ROOT, fallback));
 const BUNDLES = {
-  "bitgate.js": "packages/standalone/dist/bitgate.js",
-  "widget.js": "packages/widget/dist/bitgate.js",
+  "bitgate.js": join(dirOf(process.env.BITGATE_STANDALONE_DIR, "packages/standalone/dist"), "bitgate.js"),
+  "widget.js": join(dirOf(process.env.BITGATE_WIDGET_DIR, "packages/widget/dist"), "bitgate.js"),
 };
 const EXAMPLE_FILES = { "connect.js": "examples/bitlogin/connect.js" };
 
-const missing = Object.values(BUNDLES).filter((path) => !existsSync(join(ROOT, path)));
+const missing = Object.values(BUNDLES).filter((path) => !existsSync(path));
 if (missing.length) {
   console.error(`Missing build output: ${missing.join(", ")}.\nRun npm run build:widget && npm run build:standalone first.`);
   process.exit(1);
 }
 
 const site = mkdtempSync(join(tmpdir(), "bitgate-browser-"));
-for (const [name, path] of Object.entries(BUNDLES)) copyFileSync(join(ROOT, path), join(site, name));
+for (const [name, path] of Object.entries(BUNDLES)) copyFileSync(path, join(site, name));
 for (const [name, path] of Object.entries(EXAMPLE_FILES)) copyFileSync(join(ROOT, path), join(site, name));
 
 // Each bundle's manifest, checked against the file before the browser sees it.
-const VERSION = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
+// BITGATE_VERSION when checking a release of another version (check-release.mjs).
+const VERSION = process.env.BITGATE_VERSION || JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version;
 /** @type {Record<string, { version: string, build: string, integrity: string }>} */
 const PINS = {};
 for (const [name, path] of Object.entries(BUNDLES)) {
-  const manifestPath = join(ROOT, dirname(path), "bitgate.json");
+  const manifestPath = join(dirname(path), "bitgate.json");
   if (!existsSync(manifestPath)) {
     console.error(`Missing ${manifestPath}. Rebuild the bundles.`);
     process.exit(1);
   }
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const integrity = manifest.files?.["bitgate.js"]?.integrity;
-  const actual = integrityOf(readFileSync(join(ROOT, path)));
+  const actual = integrityOf(readFileSync(path));
   if (integrity !== actual || manifest.version !== VERSION) {
     console.error(`${manifestPath} doesn't describe ${path} (integrity ${integrity} against ${actual}, version ${manifest.version} against ${VERSION}). Rebuild the bundles.`);
     process.exit(1);
@@ -81,7 +92,7 @@ for (const [name, path] of Object.entries(BUNDLES)) {
   PINS[name] = { version: manifest.version, build: manifest.build, integrity };
 }
 // One byte changed, listed under the real file's hash: the browser must refuse it.
-writeFileSync(join(site, "changed.js"), readFileSync(join(ROOT, BUNDLES["bitgate.js"]), "utf8") + "\n");
+writeFileSync(join(site, "changed.js"), readFileSync(BUNDLES["bitgate.js"], "utf8") + "\n");
 const IMPORT_MAP = `<script type="importmap">${JSON.stringify({
   imports: {},
   integrity: {
@@ -249,6 +260,62 @@ writeFileSync(
 </body></html>`,
 );
 
+// The definition of done: drop the file in, pass a viewer, an item and an
+// action, and get a consistent, explainable decision.
+writeFileSync(
+  join(site, "dod.html"),
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>definition of done</title>${IMPORT_MAP}</head>
+<body>
+<script type="module" src="./widget.js"></script>
+<script type="module">
+  ${HARNESS}
+  import { createBitGate, createMemoryTransport, createPolicyDefinition } from "./widget.js";
+
+  const AUTHOR = BLOCKED;
+  const OTHER = "e5".repeat(32);
+  const VIEWER = "f6".repeat(32);
+  const quiet = { info() {}, warn() {}, error() {} };
+  const runtime = createBitGate({
+    applicationId: "page", namespace: "page", root: ROOT, holdWhileUnread: false,
+    transport: createMemoryTransport(), logger: quiet, loadRetryDelays: [],
+    policy: createPolicyDefinition({
+      id: "page", version: "1", defaultProfile: "feed",
+      profiles: { feed: { name: "feed", administrativeDeny: { visibility: "hide", interaction: "deny", transaction: "deny" }, reports: {}, mutes: {} } },
+    }),
+  });
+  runtime.admin.setRoles({ root: ROOT, actors: { [ROOT]: ["super_admin"] } });
+  runtime.admin.upsertContribution({ actor: ROOT, kind: "user-deny", targets: [{ type: "user", pubkey: AUTHOR }], createdAt: 1 });
+
+  const note = { id: "ab".repeat(32), pubkey: AUTHOR, kind: 1, created_at: 1, tags: [], content: "hi", sig: "cd".repeat(64) };
+  const viewer = { pubkey: VIEWER, mutes: { pubkeys: [OTHER] } };
+
+  const view = runtime.evaluate({ item: note, action: "view", viewer });
+  check("a viewer, an item and an action give a decision", view.axis === "visibility" && view.visibility.effect === "hide", view.axis + " " + view.visibility.effect);
+  const reply = runtime.evaluate({ item: note, action: "reply", viewer });
+  check("the action picks the axis", reply.axis === "interaction" && reply.interaction.effect === "deny", reply.axis + " " + reply.interaction.effect);
+  const buy = runtime.evaluate({ item: note, action: "buy", viewer });
+  check("buying reads the transaction axis", buy.axis === "transaction" && buy.transaction.effect === "deny", buy.axis + " " + buy.transaction.effect);
+
+  const again = runtime.evaluate({ item: note, action: "view", viewer: { ...viewer } });
+  check("the same question gives the same answer", JSON.stringify(again.visibility) === JSON.stringify(view.visibility));
+  const byKey = runtime.evaluate({ item: AUTHOR, action: "view", viewer });
+  const byTarget = runtime.evaluate({ item: { type: "user", pubkey: AUTHOR }, action: "view", viewer });
+  check("the author as a key or a target, the same answer", byKey.visibility.effect === "hide" && byTarget.visibility.effect === "hide", byKey.visibility.effect + " " + byTarget.visibility.effect);
+
+  // A viewer's mute is a reason the page acts on (integration guide, BitViewer table).
+  const muted = runtime.evaluate({ item: OTHER, action: "view", viewer });
+  check("the viewer's own mutes count", muted.reasons.some((r) => r.id === "viewer-mute"), muted.reasons.map((r) => r.id).join(","));
+  const nobody = runtime.evaluate({ item: OTHER, action: "view" });
+  check("and only for that viewer", !nobody.reasons.some((r) => r.id === "viewer-mute"), nobody.reasons.map((r) => r.id).join(","));
+
+  const why = runtime.explain({ item: note, action: "reply", viewer });
+  check("it explains why", /because/.test(why.text) && why.causes.length > 0, why.text);
+  window.done = true;
+</script>
+</body></html>`,
+);
+
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".map": "application/json" };
 const server = createServer((request, response) => {
   const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname)).replace(/^\/+/, "");
@@ -351,7 +418,7 @@ writeFileSync(
 const browser = await chromium.launch(process.env.BITGATE_BROWSER === "chromium" ? {} : { channel: "chrome" });
 let failed = 0;
 try {
-  for (const page of ["headless.html", "widget.html", "script-tag.html", "bitlogin.html"]) {
+  for (const page of ["headless.html", "widget.html", "script-tag.html", "bitlogin.html", "dod.html"]) {
     const tab = await browser.newPage();
     /** @type {string[]} */
     const errors = [];

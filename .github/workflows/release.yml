@@ -29,8 +29,10 @@ jobs:
       # Builds both bundles from this commit and packs them; refuses a tag
       # that isn't the package version.
       - run: node scripts/build-release.mjs --tag "$GITHUB_REF_NAME"
-      # The files just packed are the ones loaded in the browser.
-      - run: npm run check:browser
+      # The files just packed, checked as a downloader would use them:
+      # sums, unpacked, manifests, Node, and every page in Chrome, the
+      # definition of done included.
+      - run: node scripts/check-release.mjs --dir release
       - name: Draft the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
