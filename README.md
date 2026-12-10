@@ -309,6 +309,11 @@ contribute-user-allow   contribute-user-deny  contribute-event-deny
 contribute-address-deny contribute-trust-seed review-evidence
 ```
 
+The root's policy is itself a signed document (`bitgate/1`: kind 30078,
+`d=<namespace>:governance:policy:v1`). Its format, which copy is in force, and
+test vectors are in [docs/governance-lists.md](docs/governance-lists.md),
+"Policy documents".
+
 Roles are convenience bundles over these; applications define their own
 (`listing_moderator`, `seller_moderator`, …). No moderator ever needs the root
 key. Protected actors cannot be denied by any contributor list, however many

@@ -116,10 +116,9 @@ holds BitGate's side of them.
 
 ## Priority 4 — Policies
 
-- [ ] Formalize the `bitgate/1` policy schema. The policy document exists
-      (kind 30078, `d=<ns>:governance:policy:v1`, checked by
-      `normalizePolicyDefinition`), but its wire format is not written up in
-      `docs/governance-lists.md`.
+- [x] Formalize the `bitgate/1` policy schema: `docs/governance-lists.md`,
+      "Policy documents (`bitgate/1`)", held to
+      `vectors/governance-lists/policies.json` (2026-12-10).
 - [x] Make policies serializable, hashable, signable, publishable, and forkable:
       a policy is JSON, `fingerprint` hashes it, and the root signs and
       publishes it as a kind-30078 document that anyone may copy under their own
