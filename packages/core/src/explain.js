@@ -83,6 +83,7 @@ export const EXPLANATION_WORDS = Object.freeze({
     "protected-target": "this person is protected here, so a block does not apply",
     "surface-policy-bypass": "this page blurs rather than hides",
     "policy-disabled": "moderation is off here",
+    "lists-unread": "the operator's {category} hasn't been read yet",
   }),
 });
 
@@ -98,7 +99,7 @@ function fill(template, reason) {
   const fields = {
     count: reason.count,
     people: reason.count === 1 ? "person" : "people",
-    category: reason.category,
+    category: reason.id === "lists-unread" ? String(reason.category ?? "list").replace("-", " ") : reason.category,
     threshold: reason.threshold,
     source: reason.source,
   };

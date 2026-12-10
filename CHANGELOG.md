@@ -7,6 +7,49 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: held while the operator's lists are unread (on by default)
+
+- **Not knowing is not allowing.** While an operator list that could hide
+  something is unread, that thing is held: not shown, no replies, no payment
+  (`UNREAD_LISTS_EFFECTS`). The reason is the new `lists-unread`, with category
+  `block-list`, or `allow-list` in allowlist mode, where it replaces
+  `allowlist-miss` until the allow list is read. The operator's own items
+  (protected) and those explicitly allowed are not held. A known block stands
+  on its own.
+- **Read** means the root's copy was found and can be read, even empty, or
+  known empty: two or more relays answered and none had the root's copy. That
+  case logs once: "No block list published for npub…; showing everyone.
+  Publish one with `bitgate lists new`." It holds when no relay answered, one
+  did, a copy can't be read, a copy is dated more than ten minutes ahead, or
+  the list is someone else's under the same name.
+- **`runtime.listsState`**: `"waiting"`, `"read"` or `"unreachable"`. The last
+  is set once a load ends, within the relay time limit, with a list unread.
+- **`<bitgate-veil>`** shows a held item as one line, "Waiting for the
+  operator's block list", with no blank space. After the time limit it shows
+  "Couldn't reach the operator's block list" and a Retry button.
+  `DEFAULT_HELD_TEXT` and `veil.heldText` set the wording.
+- **Payment** is closed while unread. A profile's `unreadLists` sets the
+  effects; leaving `transaction` out keeps payment open.
+- **Saved copies** record which lists were read, a known-empty answer included,
+  so the next load is instant. With relays down and a saved copy, nothing
+  waits (`explain(…).stale`). A copy saved by an earlier release records none,
+  so it waits for one load.
+- **No signature check:** the lists can't be read, so everything waits, and the
+  console names `verifySignature`.
+- **Transports:** `list` takes `onAnswer(relay)`, called for each relay that
+  sends EOSE. The relay transport calls it. `createMemoryTransport(events,
+  { answers })` answers as that many relays (default 2).
+- `admin.setContributions(list)` counts as every list read.
+  `createBitGate({ holdWhileUnread: false })` turns holding off.
+- Reports and mutes hold nothing: counts start at zero.
+- **BitFeed's input names.** The pure `resolveListsRead(events, { signer,
+  namespace, now, isVerified, relaysAnswered, knownEmpty })` and
+  `knownEmptyNotices(read)` in `@bitgate/nostr` take the facts BitFeed's
+  `resolveAccess` takes, under the same names. `knownEmpty` holds
+  `"<signer-hex>:<d>"` pairs. A real copy replaces one, and a copy dated ahead
+  holds even over one. The runtime counts EOSE itself and keeps its pairs
+  (`runtime.knownEmpty`) in its saved copy.
+
 ### Added — `explain`: why a decision came out as it did
 
 - **`explain(decision, { action?, axis?, words? })`** (`@bitgate/core`) and

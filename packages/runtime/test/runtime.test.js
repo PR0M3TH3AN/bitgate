@@ -67,6 +67,9 @@ const denyEvent = (target = { type: "user", pubkey: CREATOR }) =>
 function makeRuntime(events = []) {
   const transport = createMemoryTransport(events);
   const runtime = createBitGate({
+    // These tests are about other things; waiting for unread lists is tested
+    // in packages/runtime/test/hold.test.js.
+    holdWhileUnread: false,
     applicationId: "test-app",
     namespace: "app",
     transport,

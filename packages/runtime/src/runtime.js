@@ -36,7 +36,11 @@ import {
   decodeRelayList,
   decodeReport,
   decodeRoles,
+  canonicalIdentifier,
   eventFields,
+  knownEmptyNotices,
+  LIST_MAX_FUTURE_SECONDS,
+  resolveListsRead,
   groupAuthorsByWriteRelay,
   labelsToContributions,
   selectReplaceable,
@@ -153,6 +157,8 @@ export class GovernanceRuntime extends Emitter {
    * @type {WeakMap<object, { generation: number, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: Map<string, any> }>}
    */
   #viewerCaches = new WeakMap();
+  /** @type {Set<string>} */
+  #logged;
   /** Finished decisions for requests without a viewer, for the current generation. */
   #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
 
@@ -176,6 +182,10 @@ export class GovernanceRuntime extends Emitter {
    * @param {number} [options.maxCachedDecisions] - Ceiling on cached decisions
    * @param {number} [options.maxReportTargets] - Ceiling on targets held by the report store
    * @param {number} [options.maxMuteLists] - Ceiling on mute lists held
+   * @param {boolean} [options.holdWhileUnread] - Hold what an unread operator
+   *   list could hide (default true). Not knowing is not allowing.
+   * @param {Pick<Console, "info" | "error">} [options.logger] - Where the two
+   *   console messages about the operator's lists go (default `console`)
    */
   constructor({
     applicationId,
@@ -194,6 +204,8 @@ export class GovernanceRuntime extends Emitter {
     maxCachedDecisions = 5_000,
     maxReportTargets = 20_000,
     maxMuteLists = 5_000,
+    holdWhileUnread = true,
+    logger = globalThis.console,
   }) {
     super();
 
@@ -212,6 +224,21 @@ export class GovernanceRuntime extends Emitter {
     this.now = now ?? (() => 0);
     this.chunkSize = chunkSize;
     this.schemaVersion = "v1";
+
+    // While an operator list that could hide something is unread, that thing
+    // is held: not shown, no replies, no payment. See listsState.
+    this.holdWhileUnread = holdWhileUnread !== false;
+    this.logger = logger;
+    /**
+     * Where the operator's lists stand: `"waiting"` until a load has finished,
+     * `"read"` once every list is read (found, known empty, or supplied), and
+     * `"unreachable"` when a load finished, within the relay time limit, with
+     * some list still unread. Held items stay held either way.
+     * @type {"waiting" | "read" | "unreachable"}
+     */
+    this.listsState = "waiting";
+    /** @type {Set<string>} Console messages already given, so each is given once. */
+    this.#logged = new Set();
 
     // Verification is injected: signature checking needs a crypto library, and
     // forcing one into this package would make it unusable where the host
@@ -472,6 +499,7 @@ export class GovernanceRuntime extends Emitter {
           return false;
         }
         this.admin.upsertContribution(contribution);
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -483,6 +511,7 @@ export class GovernanceRuntime extends Emitter {
           return false;
         }
         this.admin.upsertContribution(contribution);
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -506,6 +535,30 @@ export class GovernanceRuntime extends Emitter {
 
     this.diagnostics.unknownEvents += 1;
     return false;
+  }
+
+  /**
+   * A list the root published counts as read once a readable copy is in hand,
+   * empty or not, unless it is dated more than ten minutes ahead.
+   * @param {NostrEvent} event
+   * @param {string} kind
+   */
+  #markRootListRead(event, kind) {
+    const now = this.now();
+    if (this.#isRootAuthored(event) && !(now > 0 && Number(event.created_at) > now + LIST_MAX_FUTURE_SECONDS)) {
+      this.admin.markListsRead([kind], "read");
+    }
+  }
+
+  /**
+   * Log a console message once per runtime.
+   * @param {"info" | "error"} level
+   * @param {string} message
+   */
+  #logOnce(level, message) {
+    if (this.#logged.has(message)) return;
+    this.#logged.add(message);
+    this.logger?.[level]?.(message);
   }
 
   /**
@@ -641,6 +694,7 @@ export class GovernanceRuntime extends Emitter {
         protectedActors: this.admin.authority.protectedActors,
       },
       contributions: this.admin.contributions,
+      listsRead: Array.from(this.admin.listsRead.entries()),
     });
 
     if (this.viewerPubkey) {
@@ -685,7 +739,12 @@ export class GovernanceRuntime extends Emitter {
         this.admin.setRoles({ ...admin.authority, root: this.configuredRoot || cachedRoot });
       }
       if (Array.isArray(admin.contributions)) {
-        this.admin.setContributions(admin.contributions);
+        // A saved copy restores exactly the lists that were read when it was
+        // saved; one saved before this was recorded restores none, so they
+        // wait for a load rather than being taken as read.
+        this.admin.setContributions(admin.contributions, {
+          read: Array.isArray(admin.listsRead) ? admin.listsRead : [],
+        });
       }
       restored = true;
     }
@@ -799,28 +858,100 @@ export class GovernanceRuntime extends Emitter {
       legacyFilter.authors = authors;
     }
 
+    const ingestAllowed = Boolean(this.verifySignature || this.trustUnsignedEvents);
+    if (!ingestAllowed && this.holdWhileUnread) {
+      this.#logOnce(
+        "error",
+        "BitGate: no signature check is set, so the operator's lists can't be read and everything from strangers waits. " +
+          "Pass `verifySignature` to createBitGate (or, for local tests only, `trustUnsignedEvents: true`).",
+      );
+    }
+
+    /** @type {Set<string>} Relays that answered with an end of stored results. */
+    const answered = new Set();
     let events;
     try {
-      events = await this.transport.list([canonicalFilter, legacyFilter]);
+      events = await this.transport.list([canonicalFilter, legacyFilter], {
+        onAnswer: (/** @type {string} */ relay) => answered.add(String(relay)),
+      });
     } catch (error) {
       this.stale = true;
+      this.#settleListsState();
       this.emit("stale", { reason: "relay-unreachable", error: String(error) });
       throw error;
     }
 
-    const effective = Array.from(selectReplaceable(await this.#verified(events)).values());
+    const verified = await this.#verified(events);
+    const effective = Array.from(selectReplaceable(verified).values());
     for (const event of effective) {
       this.ingestEvent(event, { verified: true });
     }
 
+    // Which of the root's lists are read, from this response, the relays that
+    // answered (relaysAnswered) and what earlier reads found known empty
+    // (knownEmpty). The same inputs BitFeed's resolveAccess takes.
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (root && ingestAllowed) {
+      const checked = new Set(verified.map((event) => JSON.stringify(eventFields(event))));
+      const clock = this.now();
+      const read = resolveListsRead(events, {
+        signer: root,
+        namespace: this.namespace,
+        now: clock > 0 ? clock : Number.POSITIVE_INFINITY,
+        relaysAnswered: answered.size,
+        knownEmpty: this.knownEmpty,
+        isVerified: (event) => !this.verifySignature || checked.has(JSON.stringify(eventFields(event))),
+      });
+      for (const row of read.lists) {
+        if (row.futureDated.length || row.status === "unreadable") {
+          // A copy that can't be read, or one dated ahead, holds the list,
+          // even over a saved known-empty answer.
+          this.admin.markListsUnread([row.list]);
+        } else if (row.status === "known_empty") {
+          this.admin.markListsRead([row.list], "known-empty");
+        } else if (row.status === "ok" || row.status === "empty") {
+          this.admin.markListsRead([row.list], "read");
+        }
+        // not_found: no news. A list read earlier (a saved copy) stays read.
+      }
+      for (const line of knownEmptyNotices(read)) {
+        this.#logOnce("info", line);
+      }
+    }
+
     this.stale = false;
     this.lastLoadedAt = this.now();
+    this.#settleListsState();
 
     if (persistAfter) {
       await this.persist();
     }
 
     return effective.length;
+  }
+
+  /**
+   * The root's lists found known empty (two or more relays answered and none
+   * had a copy), as BitFeed names them: `"<signer-hex>:<d>"`, sorted. Kept in
+   * the saved copy, so the next load starts from them.
+   * @returns {string[]}
+   */
+  get knownEmpty() {
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (!root) return [];
+    return [...this.admin.listsRead.entries()]
+      .filter(([, how]) => how === "known-empty")
+      .map(([kind]) => `${root}:${canonicalIdentifier(this.namespace, kind)}`)
+      .sort();
+  }
+
+  /** Set listsState after a load finished or failed, and say so if it moved. */
+  #settleListsState() {
+    const next = this.admin.unreadLists().size ? "unreachable" : "read";
+    if (next !== this.listsState) {
+      this.listsState = next;
+      this.emit("change", { source: "lists" });
+    }
   }
 
   /**
@@ -1265,6 +1396,11 @@ export class GovernanceRuntime extends Emitter {
       reports: this.reports.toRecordMap(),
       trustedMutes: this.mutes.toRecordMap(),
     };
+    // No root means no operator, so no list to wait for.
+    if (this.holdWhileUnread && (this.configuredRoot || this.admin.authority.root)) {
+      const unread = this.admin.unreadLists();
+      if (unread.size) this.cachedSnapshot.unread = unread;
+    }
     return this.cachedSnapshot;
   }
 

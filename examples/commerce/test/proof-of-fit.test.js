@@ -58,6 +58,9 @@ const RIVAL_PRODUCT = {
 
 function setup({ allowlisted = [SELLER, OTHER_SELLER] } = {}) {
   const runtime = createBitGate({
+    // These tests are about other things; waiting for unread lists is tested
+    // in packages/runtime/test/hold.test.js.
+    holdWhileUnread: false,
     applicationId: "commerce-example",
     namespace: "commerce",
     transport: createMemoryTransport(),

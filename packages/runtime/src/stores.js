@@ -13,7 +13,7 @@ import {
   reduceAdminState,
   serializeAdminState,
 } from "@bitgate/core";
-import { selectReplaceable, toMuteRecords } from "@bitgate/nostr";
+import { LIST_KINDS, selectReplaceable, toMuteRecords } from "@bitgate/nostr";
 
 import { Emitter } from "./emitter.js";
 
@@ -38,9 +38,56 @@ export class GovernanceAdminStore extends Emitter {
     /** @type {AdminState} */
     this.state = createEmptyAdminState();
     /** @type {string} */
-    this.fingerprint = fingerprint(serializeAdminState(this.state));
+    this.fingerprint = fingerprint({ state: serializeAdminState(this.state), read: LIST_KINDS.map(() => "") });
     /** @type {string} */
     this.authorityFingerprint = this.#computeAuthorityFingerprint();
+    /**
+     * The operator's lists that are read, by kind: `"read"` (a copy was
+     * found), `"known-empty"` (two or more relays answered and none had one)
+     * or `"supplied"` (the application handed the state in itself).
+     * @type {Map<string, "read" | "known-empty" | "supplied">}
+     */
+    this.listsRead = new Map();
+  }
+
+  /**
+   * Mark operator lists as read.
+   * @param {Iterable<string>} kinds
+   * @param {"read" | "known-empty" | "supplied"} how
+   */
+  markListsRead(kinds, how) {
+    let changed = false;
+    for (const kind of kinds) {
+      if (!LIST_KINDS.includes(kind)) continue;
+      // A copy found outranks "known empty"; nothing turns a read list unread.
+      if (this.listsRead.get(kind) === "read" && how !== "read") continue;
+      if (this.listsRead.get(kind) !== how) {
+        this.listsRead.set(kind, how);
+        changed = true;
+      }
+    }
+    if (changed) this.#recompute();
+  }
+
+  /**
+   * Mark operator lists unread again: a copy that can't be read, or one dated
+   * ahead, turned up.
+   * @param {Iterable<string>} kinds
+   */
+  markListsUnread(kinds) {
+    let changed = false;
+    for (const kind of kinds) {
+      changed = this.listsRead.delete(kind) || changed;
+    }
+    if (changed) this.#recompute();
+  }
+
+  /**
+   * The operator's list kinds not yet read.
+   * @returns {Set<string>}
+   */
+  unreadLists() {
+    return new Set(LIST_KINDS.filter((kind) => !this.listsRead.has(kind)));
   }
 
   /**
@@ -67,10 +114,21 @@ export class GovernanceAdminStore extends Emitter {
 
   /**
    * Replace every contribution.
+   *
+   * Handing in the whole state counts as having read every operator list
+   * (`"supplied"`), unless `read` says which lists are read: a saved copy
+   * restores exactly what was read when it was saved.
+   *
    * @param {Contribution[]} contributions
+   * @param {{ read?: Iterable<[string, "read" | "known-empty" | "supplied"]> }} [options]
    */
-  setContributions(contributions) {
+  setContributions(contributions, options = {}) {
     this.contributions = Array.isArray(contributions) ? [...contributions] : [];
+    this.listsRead = new Map(
+      options.read
+        ? [...options.read].filter(([kind]) => LIST_KINDS.includes(kind))
+        : LIST_KINDS.map((kind) => [kind, "supplied"]),
+    );
     this.#recompute();
   }
 
@@ -115,7 +173,10 @@ export class GovernanceAdminStore extends Emitter {
 
   #recompute() {
     const next = reduceAdminState(this.contributions, this.authority);
-    const nextFingerprint = fingerprint(serializeAdminState(next));
+    const nextFingerprint = fingerprint({
+      state: serializeAdminState(next),
+      read: LIST_KINDS.map((kind) => this.listsRead?.get(kind) ?? ""),
+    });
     const nextAuthority = this.#computeAuthorityFingerprint();
 
     this.state = next;

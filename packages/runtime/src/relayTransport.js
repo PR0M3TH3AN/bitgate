@@ -177,7 +177,7 @@ export function createRelayTransport(urls, options = {}) {
       if (verb === "EVENT" && payload) {
         subscription.handlers.onEvent?.(payload);
       } else if (verb === "EOSE") {
-        subscription.handlers.onEose?.();
+        subscription.handlers.onEose?.(url);
       } else if (verb === "CLOSED") {
         diagnostic("relay closed subscription", { url, id, reason: payload });
       }
@@ -267,7 +267,7 @@ export function createRelayTransport(urls, options = {}) {
      * and results already received are returned rather than discarded.
      *
      * @param {object[]} filters
-     * @param {{ timeout?: number, relays?: string[] }} [listOptions]
+     * @param {import("./interfaces.js").ListOptions} [listOptions]
      * @returns {Promise<NostrEvent[]>}
      */
     async list(filters, listOptions = {}) {
@@ -310,7 +310,8 @@ export function createRelayTransport(urls, options = {}) {
                 collected.set(key, event);
               }
             },
-            onEose: () => {
+            onEose: (/** @type {string | undefined} */ url) => {
+              if (url) listOptions.onAnswer?.(url);
               pendingEose -= 1;
               if (pendingEose <= 0) {
                 finish();

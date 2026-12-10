@@ -110,11 +110,13 @@ For example: `lists add words-blocked "free money" …`,
 
 ### Starting a list empty, so readers know you have none blocked
 
-A list you never published can't be told apart from one that hasn't been read
-yet: a reader gets "not found" either way. A reader that holds strangers' worlds
-back until your block lists have been read, as BitPortal does, has to keep
-waiting on a list that doesn't exist. An empty list that exists reads as
-"read, and nobody on it", so the reader can go on.
+A list you never published can be hard to tell from one that hasn't been read
+yet: a reader gets "not found" either way. A reader that holds strangers back
+until your block lists have been read, as BitPortal and BitGate's runtime do,
+waits for it. BitGate's runtime calls a list known empty only when two or more
+relays answered and none had it; with one relay answering, or none, it keeps
+waiting. An empty list that exists reads as "read, and nobody on it" from a
+single relay, so readers can go on at once.
 
 So if you have nobody blocked, publish the block lists empty. `lists new`
 starts a list with no entries. As with `add`, it is a dry run first:
