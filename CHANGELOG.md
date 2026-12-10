@@ -7,6 +7,24 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: a report recomputes only the decisions it touches, for every viewer
+
+- A report, a trusted mute list or an override names the targets it touches,
+  and the runtime already dropped only those from its own decision cache. The
+  request caches (one per viewer object passed to `evaluate({ item, viewer })`,
+  and the one for calls without a viewer) now do the same: they drop the
+  decisions that read a named target as they are next used and keep the
+  rest. Before, every such change dropped them whole.
+- In a room of 1,000 items and 200 viewers, one report about one item now
+  recomputes 200 decisions instead of 200,000. Re-judging the room after it
+  went from 3.4 s to 0.6 s on the same machine.
+- A change to the operator's lists, the policy, the trust graph or the
+  current viewer still drops everything.
+- New `scripts/scale-cost.mjs` measures a big room four ways: the room, a
+  20,000-entry operator list, the cache's memory over a long session, and
+  what one change recomputes. It counts decisions computed as well as timing
+  them.
+
 ### Added: the definition of done, checked against the release files
 
 - `npm run check:release` checks release files as a downloader would use them:
