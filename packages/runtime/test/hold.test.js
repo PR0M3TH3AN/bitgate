@@ -142,7 +142,7 @@ describe("what read means", () => {
     await runtime.loadAdministrativeState();
     expect(logger.info).toHaveBeenCalledTimes(1);
     expect(logger.info).toHaveBeenCalledWith(
-      `No block list published for ${encodeNpub(ROOT)}; showing everyone. Publish one with \`bitgate lists new\`.`,
+      `No block list published for ${encodeNpub(ROOT)} (2 relays answered); showing everyone. Publish one with \`bitgate lists new\`.`,
     );
     expect(logger.error).not.toHaveBeenCalled();
   });
@@ -234,7 +234,7 @@ describe("what read means", () => {
     // With no relay answering, the saved answer still stands, and still says so.
     await next.loadAdministrativeState();
     expect(next.listsState).toBe("read");
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("No block list published for"));
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("(known from an earlier load); showing everyone"));
   });
 
   it("keeps knownEmpty as BitFeed names it, and a real copy replaces it", async () => {

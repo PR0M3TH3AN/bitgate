@@ -454,14 +454,16 @@ The operator's lists (worlds, people, topics, words, items, item makers, shops)
 are built and read by BitPortal and BitUnlock; see `docs/operator-lists.md` and
 NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 
-- [ ] On hold: check that BitFeed's hold rule (`holdWhileUnread`, its
-      docs/access.md) says the same as BitGate's: on by default, known empty
-      once two or more relays answered with no list, and the same input names
-      (`relaysAnswered`, `knownEmpty`, `knownEmptyNotices`; BitGate's are in
-      `resolveListsRead`). The console line still differs: BitGate's says
-      "No block list published for npub…; showing everyone…", as the
-      orchestrator worded it; BitFeed's branch `feat/hold-default` names each
-      list. Waits for BitFeed's branch to merge and one wording to be chosen.
+- [x] BitFeed's hold rule and BitGate's say the same: on by default, known
+      empty once two or more relays answered with no list, the same input
+      names (`relaysAnswered`, `knownEmpty`, `knownEmptyNotices`; BitGate's
+      are in `resolveListsRead`), copies that fail the signature check
+      ignored, and one console line per operator, word for word: "No block
+      list published for <npub> (2 relays answered); showing everyone.
+      Publish one with `bitgate lists new`.", and "(known from an earlier
+      load)" when only a saved answer says so. A count shows only at two or
+      more relays, so it is never "1 relay". (The
+      orchestrator's wording, 2026-12-09 and 2026-12-10.)
 - [ ] On hold: **lists for agent skills** (skills allowed, skills blocked, by
   skill or by publisher), the same shape as the item lists. Waits until skills
   have addresses (a Tessera listing's signed coordinate). The owner's ask,
