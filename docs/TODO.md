@@ -269,8 +269,10 @@ Each fix lands with before and after numbers in its PR.
 - [ ] A change to the operator's lists recomputes every decision for every
       viewer (200 of 200,000 changed when one author was added to a
       20,000-entry list), and re-fingerprints the list (about 200 ms).
-- [ ] A cached decision holds about 1.4 KB, so the room's 200,000 decisions
-      hold about 270 MB while the viewer objects live.
+- [x] A cached decision held about 1.4 KB, so the room's 200,000 decisions
+      held about 270 MB while the viewer objects lived. Equal parts (the
+      axes, reasons, evidence) now share one frozen copy: 470 bytes each,
+      90 MB for the room, and about 6% less CPU (2026-12-10).
 - Measured and fine: a 20,000-entry list loads in about 50 ms and doesn't slow
   a decision; the per-viewer cache's memory levels off over a long session
   once old viewer objects are let go (0.2 MB above the start after 30

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { createPolicyDefinition } from "@bitgate/core";
 
-import { RequestDecisions, requestKey } from "../src/decisionCache.js";
+import { RequestDecisions, SharedParts, requestKey } from "../src/decisionCache.js";
 import { createMemoryTransport } from "../src/interfaces.js";
 import { createBitGate } from "../src/runtime.js";
 
@@ -208,5 +208,81 @@ describe("request caches after a change", () => {
         expect(said(got), `step ${step}`).toEqual(said(fresh));
       }
     }
+  });
+});
+
+describe("SharedParts", () => {
+  const decision = (/** @type {Record<string, any>} */ extra = {}) => ({
+    key: "user:x",
+    ranking: { effect: "normal", weight: 0 },
+    visibility: { effect: "allow", overridable: true },
+    interaction: { effect: "allow" },
+    reasons: [],
+    evidence: { trustedReporterPubkeys: [], trustedReportsByCategory: Object.create(null), thresholds: {} },
+    ...extra,
+  });
+
+  it("decisions that say the same thing share one frozen copy of each part", () => {
+    const parts = new SharedParts();
+    const a = parts.freeze(decision());
+    const b = parts.freeze(decision({ key: "user:y" }));
+    expect(a).not.toBe(b);
+    for (const field of ["ranking", "visibility", "interaction", "reasons", "evidence"]) {
+      expect(b[field]).toBe(a[field]);
+      expect(Object.isFrozen(a[field])).toBe(true);
+    }
+    expect(Object.isFrozen(a)).toBe(true);
+    expect(Object.isFrozen(a.evidence.trustedReporterPubkeys)).toBe(true);
+    expect(b.key).toBe("user:y");
+  });
+
+  it("parts that differ, or differ only in their maps' prototype, stay apart", () => {
+    const parts = new SharedParts();
+    const a = parts.freeze(decision());
+    const b = parts.freeze(decision({ ranking: { effect: "downrank", weight: 1 } }));
+    expect(b.ranking).not.toBe(a.ranking);
+    expect(b.ranking).toEqual({ effect: "downrank", weight: 1 });
+    const plain = parts.freeze(decision({ evidence: { trustedReporterPubkeys: [], trustedReportsByCategory: {}, thresholds: {} } }));
+    expect(plain.evidence).not.toBe(a.evidence);
+    expect(Object.getPrototypeOf(plain.evidence.trustedReportsByCategory)).toBe(Object.prototype);
+    expect(Object.getPrototypeOf(a.evidence.trustedReportsByCategory)).toBe(null);
+  });
+
+  it("keeps no part longer than its length limit, and still freezes it", () => {
+    const parts = new SharedParts(100, 40);
+    const long = () => decision({ evidence: { trustedReporterPubkeys: ["ab".repeat(32)] } });
+    const a = parts.freeze(long());
+    const b = parts.freeze(long());
+    expect(b.evidence).not.toBe(a.evidence);
+    expect(b.ranking).toBe(a.ranking);
+    expect(Object.isFrozen(b.evidence)).toBe(true);
+  });
+
+  it("keeps no more parts than its count limit", () => {
+    const parts = new SharedParts(2);
+    const a = parts.freeze(decision());
+    const b = parts.freeze(decision());
+    expect(parts.parts.size).toBe(2);
+    expect(b.ranking).toBe(a.ranking);
+    expect(b.visibility).toBe(a.visibility);
+    expect(b.interaction).not.toBe(a.interaction);
+    expect(Object.isFrozen(b.interaction)).toBe(true);
+  });
+
+  it("in the runtime, a room's decisions share their common parts and keep their own evidence", () => {
+    const runtime = makeRuntime();
+    runtime.reports.ingest({ reporter: PEOPLE[0], category: "spam", createdAt: NOW }, `user:${AUTHORS[0]}`);
+    const viewer = { pubkey: key(2, 9), follows: PEOPLE };
+    const [reported, quiet, alsoQuiet] = [ITEMS[0], ITEMS[1], ITEMS[2]].map((item) => runtime.evaluate({ item, viewer }));
+    expect(alsoQuiet.visibility).toBe(quiet.visibility);
+    expect(alsoQuiet.evidence).toBe(quiet.evidence);
+    expect(reported.evidence).not.toBe(quiet.evidence);
+    expect(reported.evidence?.trustedReportTotal).toBe(1);
+    expect(reported.ranking.effect).toBe("downrank");
+    expect(() => {
+      "use strict";
+      /** @type {any} */ (quiet.visibility).effect = "hide";
+    }).toThrow(TypeError);
+    expect(alsoQuiet.visibility.effect).toBe("allow");
   });
 });
