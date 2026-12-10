@@ -7,6 +7,20 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: policies layer per profile
+
+- A runtime's three policies (pinned with `setLocalPolicy`, the root's, and
+  the application's default) now combine per profile: for each profile, the
+  first layer that has it decides, and its profile is taken whole. Before,
+  the first policy present decided for every profile. ADR 0001 has a new
+  section, "Across policies".
+- Decisions carry `policyLayer` (`"pinned"`, `"root"` or `"default"`), as does
+  `explain()`; `describe().policyLayers` maps every profile to its layer. The
+  snapshot fingerprint covers every layer.
+- An action that is neither a profile in any layer nor an action the default
+  profile knows logs one console warning naming it, then the default profile
+  decides. A logger with no `warn` gets it on `info`.
+
 ### Added: how old a saved copy is, and a quiet retry
 
 - **A saved copy is used at any age.** Decisions don't change with it.

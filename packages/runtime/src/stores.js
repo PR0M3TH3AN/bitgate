@@ -552,10 +552,21 @@ export class TrustedMuteStore extends Emitter {
   }
 }
 
+/** @typedef {"pinned" | "root" | "default"} PolicyLayer */
+
 /**
- * Policy definitions, layered default → root-published → local override.
+ * Policy definitions in three layers: one the application pins
+ * (`setLocalPolicy`), the root's published one, and the application's default.
+ *
+ * Layered per profile (ADR 0001, "Across policies"): each profile in force is
+ * the first one present in pinned, then root, then default, taken whole and
+ * never merged field by field. The default profile's name, the id and the
+ * version are the top layer's.
  */
 export class PolicyStore extends Emitter {
+  /** @type {{ policy: PolicyDefinition, layers: Record<string, PolicyLayer>, key: string } | null} */
+  #composed = null;
+
   /**
    * @param {PolicyDefinition} defaultPolicy
    */
@@ -569,34 +580,80 @@ export class PolicyStore extends Emitter {
     this.localPolicy = null;
   }
 
+  #compose() {
+    if (this.#composed) return this.#composed;
+    /** @type {Array<[PolicyLayer, PolicyDefinition]>} */
+    const stack = [];
+    if (this.localPolicy) stack.push(["pinned", this.localPolicy]);
+    if (this.rootPolicy) stack.push(["root", this.rootPolicy]);
+    stack.push(["default", this.defaultPolicy]);
+
+    /** @type {Record<string, any>} */
+    const profiles = Object.create(null);
+    /** @type {Record<string, PolicyLayer>} */
+    const layers = Object.create(null);
+    for (const [layer, policy] of stack) {
+      for (const [name, profile] of Object.entries(policy.profiles ?? {})) {
+        if (!Object.hasOwn(profiles, name)) {
+          profiles[name] = profile;
+          layers[name] = layer;
+        }
+      }
+    }
+    const [topLayer, top] = stack[0];
+    // When the top layer has every profile, it is the policy as it was given.
+    const whole = Object.values(layers).every((layer) => layer === topLayer);
+    const policy = whole ? top : { ...top, profiles, defaultProfile: top.defaultProfile ?? Object.keys(top.profiles)[0] };
+    const key = stack.map(([layer, given]) => `${layer}:${given.id}@${given.version}`).join("|");
+    this.#composed = { policy, layers, key };
+    return this.#composed;
+  }
+
   /**
-   * The effective policy.
-   *
-   * A local application policy wins over a root-published one so an application
-   * can pin behavior it depends on; the root policy wins over the built-in
-   * default.
+   * The policy in force: every profile from the layer that has it first.
    * @returns {PolicyDefinition}
    */
   get policy() {
-    return this.localPolicy ?? this.rootPolicy ?? this.defaultPolicy;
+    return this.#compose().policy;
+  }
+
+  /**
+   * Which layer each profile in force came from.
+   * @returns {Readonly<Record<string, PolicyLayer>>}
+   */
+  get layers() {
+    return { ...this.#compose().layers };
+  }
+
+  /** The layers present, with each one's id and version, for fingerprints. */
+  get layersKey() {
+    return this.#compose().key;
+  }
+
+  /**
+   * The layer a profile came from, or undefined when no layer has it.
+   * @param {string | undefined} name
+   * @returns {PolicyLayer | undefined}
+   */
+  layerOf(name) {
+    const { layers } = this.#compose();
+    return name !== undefined && Object.hasOwn(layers, name) ? layers[name] : undefined;
   }
 
   /** @param {PolicyDefinition|null} policy */
   setRootPolicy(policy) {
-    const before = this.policy;
+    if (policy === this.rootPolicy) return;
     this.rootPolicy = policy;
-    if (this.policy !== before) {
-      this.emit("change", { policy: this.policy });
-    }
+    this.#composed = null;
+    this.emit("change", { policy: this.policy });
   }
 
   /** @param {PolicyDefinition|null} policy */
   setLocalPolicy(policy) {
-    const before = this.policy;
+    if (policy === this.localPolicy) return;
     this.localPolicy = policy;
-    if (this.policy !== before) {
-      this.emit("change", { policy: this.policy });
-    }
+    this.#composed = null;
+    this.emit("change", { policy: this.policy });
   }
 }
 
