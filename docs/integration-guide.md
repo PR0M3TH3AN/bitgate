@@ -373,9 +373,13 @@ if (decision[decision.axis].effect !== "allow") disableReplyButton();
 - **Caching.** Decisions are cached per viewer object, by identity: reuse one
   object for a page of items and the second pass costs almost nothing; a new
   object starts fresh, and nothing is shared between objects. A key string is
-  computed fresh each call. Any change to lists, reports, policy or the
-  current viewer drops the cached decisions. `node scripts/evaluate-cost.mjs`
-  measures it.
+  computed fresh each call. A change to the operator's lists, the policy, the
+  trust graph or the current viewer drops the cached decisions; a report, a
+  trusted mute list or an override drops only the decisions about the
+  targets it names, for every viewer object. `node scripts/evaluate-cost.mjs`
+  measures a feed, and `node --expose-gc scripts/scale-cost.mjs` a big room
+  (1,000 items × 200 viewers, a 20,000-entry list, a long session, and what
+  one change recomputes).
 - **Two forms, told apart by shape.** An argument with `item` is this form; one
   with `type` is `evaluate(target, { profile, surface })`, which works as
   before. Anything else is a `TypeError` naming both. Existing callers need no

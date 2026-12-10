@@ -440,6 +440,7 @@ npm run check:consumer  # after a build: install the packed packages into a clea
 npm run check:browser   # after a build: load both bitgate.js files in headless Chrome from plain HTML
 npm run build:release   # pack both bitgate.js files for download, the same bytes for the same commit
 npm run check:release   # build them, unpack them, and run every check against the unpacked files
+node --expose-gc scripts/scale-cost.mjs  # what evaluate() costs a big room: 1,000 items × 200 viewers, a 20,000-entry list
 ```
 
 Releases are drafted by `.github/workflows/release.yml` when a version tag is

@@ -249,6 +249,29 @@ Open:
       included; the release workflow runs it on what it attaches
       (2026-12-10).
 
+## Scale: big rooms (the orchestrator, 2026-12-10)
+
+Measured with `node --expose-gc scripts/scale-cost.mjs`: 1,000 items × 200
+viewers, each viewer its own object following 200; a 20,000-entry operator
+list; 30 rounds of viewers coming and going; and what one change recomputes.
+Each fix lands with before and after numbers in its PR.
+
+- [x] One report (or trusted mute list, or override) recomputed every viewer's
+      every decision: 200,000 for one item, none of which changed. The request
+      caches now drop only the decisions that read the named targets: 200
+      recomputed (2026-12-10).
+- [ ] Every change re-fingerprints the whole snapshot, the operator's lists
+      included: about 90 ms with 20,000 entries, paid on the first decision
+      after any report.
+- [ ] A change to the operator's lists recomputes every decision for every
+      viewer (4,200 of 200,000 changed when one author was added).
+- [ ] A cached decision holds about 1.4 KB, so the room's 200,000 decisions
+      hold about 270 MB while the viewer objects live.
+- Measured and fine: a 20,000-entry list loads in about 50 ms and doesn't slow
+  a decision; the per-viewer cache's memory levels off over a long session
+  once old viewer objects are let go (0.2 MB above the start after 30
+  rounds).
+
 ## Definition of done
 
 A developer can drop `bitgate.js` into a page, pass it a viewer, item, and

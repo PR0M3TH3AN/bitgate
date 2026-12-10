@@ -81,7 +81,8 @@ const LEGACY_IDENTIFIERS = [
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
 import { readViewer } from "./viewer.js";
-import { itemKey, itemTargets } from "./request.js";
+import { RequestDecisions, requestKey } from "./decisionCache.js";
+import { itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
   OverrideStore,
@@ -130,6 +131,17 @@ export function chunk(items, size) {
 }
 
 /**
+ * How many named-target changes a request cache can catch up on; one further
+ * behind is rebuilt. Each is a handful of keys, so this is a few kilobytes.
+ */
+const MAX_KEPT_CHANGES = 1_000;
+
+/**
+ * A per-call viewer's snapshot, viewer state and finished decisions.
+ * @typedef {{ generation: number, revision: number, current: boolean, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: RequestDecisions }} ViewerCache
+ */
+
+/**
  * Recursively freeze a decision so cached instances cannot be mutated.
  * @template T
  * @param {T} value
@@ -165,13 +177,24 @@ export class GovernanceRuntime extends Emitter {
   #viewer = { pubkey: "" };
   /** Which viewer fields the caller said it knows; a known field is not replaced from the cache. */
   #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
-  /** Bumped whenever a decision may change; a per-viewer cache from an older generation is dropped. */
+  /** Bumped when any decision may change; a request cache from an older generation is dropped whole. */
   #generation = 0;
+  /**
+   * Bumped on every change that reaches a decision. A change that names its
+   * targets (a report, a mute list, an override) goes in `#changes`, so a
+   * request cache a few revisions behind drops only the decisions that read
+   * those targets and keeps the rest.
+   */
+  #revision = 0;
+  /** @type {{ revision: number, targetKeys: string[] }[]} Named-target changes since the last whole drop, oldest first */
+  #changes = [];
+  /** The oldest revision `#changes` can bring up to date; a cache older than this is rebuilt. */
+  #changesFrom = 0;
   /**
    * Decisions for a per-call viewer, keyed by the viewer object the caller
    * passed. Nothing is shared between objects, and an object the caller lets
    * go takes its decisions with it.
-   * @type {WeakMap<object, { generation: number, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: Map<string, any> }>}
+   * @type {WeakMap<object, ViewerCache>}
    */
   #viewerCaches = new WeakMap();
   /** @type {Set<string>} */
@@ -200,8 +223,8 @@ export class GovernanceRuntime extends Emitter {
    * @type {{ created_at: number, id: string } | null}
    */
   #rolesCopy = null;
-  /** Finished decisions for requests without a viewer, for the current generation. */
-  #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
+  /** @type {{ generation: number, revision: number, decisions: RequestDecisions } | null} Finished decisions for requests without a viewer */
+  #requestCache = null;
 
   /**
    * @param {Object} options
@@ -1605,8 +1628,8 @@ export class GovernanceRuntime extends Emitter {
   /** @param {string} pubkey - Normalized hex, or "" */
   #switchViewer(pubkey) {
     this.viewerPubkey = pubkey;
-    this.#generation += 1;
-    this.decisionCache.clear();
+    this.#revision += 1;
+    this.#dropAll();
     this.trust.clearViewerState();
     this.overrides.clearOverrides();
     this.emit("viewer", { pubkey });
@@ -1669,6 +1692,14 @@ export class GovernanceRuntime extends Emitter {
     };
   }
 
+  /** Drop every cached decision: this runtime's, and every request cache's as it's next used. */
+  #dropAll() {
+    this.#generation += 1;
+    this.#changes = [];
+    this.#changesFrom = this.#revision;
+    this.decisionCache.clear();
+  }
+
   /**
    * Drop cached decisions.
    *
@@ -1679,14 +1710,20 @@ export class GovernanceRuntime extends Emitter {
    */
   invalidateDecisions(targetKeys) {
     // Any change that reaches a decision also invalidates the materialized
-    // snapshot it was derived from, and every per-viewer cache.
-    this.#generation += 1;
+    // snapshot it was derived from. Request caches (per viewer, and the one
+    // for the current viewer) drop what read a named target as they're next
+    // used, or everything when no target is named.
+    this.#revision += 1;
     this.cachedSnapshot = null;
     this.cachedSnapshotFingerprint = "";
 
     if (!targetKeys) {
-      this.decisionCache.clear();
+      this.#dropAll();
       return;
+    }
+    this.#changes.push({ revision: this.#revision, targetKeys: [...targetKeys] });
+    if (this.#changes.length > MAX_KEPT_CHANGES) {
+      this.#changesFrom = /** @type {{ revision: number }} */ (this.#changes.shift()).revision;
     }
     const affected = new Set(targetKeys);
     for (const cacheKey of Array.from(this.decisionCache.keys())) {
@@ -1765,10 +1802,10 @@ export class GovernanceRuntime extends Emitter {
     const policyLayer = this.policies.layerOf(profileName ?? policy.defaultProfile);
     const targets = itemTargets(item);
 
-    const key = `${profileName ?? ""}|${action}|${itemKey(targets)}`;
+    const key = requestKey(profileName ?? "", action, targets.map(getTargetKey));
     if (viewer === undefined) {
-      if (this.#requestCache.generation !== this.#generation) {
-        this.#requestCache = { generation: this.#generation, decisions: new Map() };
+      if (!this.#requestCache || !this.#catchUp(this.#requestCache)) {
+        this.#requestCache = { generation: this.#generation, revision: this.#revision, decisions: new RequestDecisions(this.maxCachedDecisions) };
       }
       const kept = this.#requestCache.decisions.get(key);
       if (kept) {
@@ -1777,7 +1814,7 @@ export class GovernanceRuntime extends Emitter {
       }
       const decisions = targets.map((target) => this.#evaluateTarget(target, { profile: profileName }));
       const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
-      this.#remember(this.#requestCache.decisions, key, decision);
+      this.#requestCache.decisions.set(key, decision);
       return decision;
     }
 
@@ -1797,20 +1834,27 @@ export class GovernanceRuntime extends Emitter {
     const decisions = targets.map((target) => evaluateTarget(target, cache.snapshot, context, cache.viewerState));
     const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
     this.diagnostics.cacheMisses += 1;
-    this.#remember(cache.decisions, key, decision);
+    cache.decisions.set(key, decision);
     return decision;
   }
 
   /**
-   * Keep a finished decision, dropping the oldest past the cache ceiling.
-   * @param {Map<string, any>} decisions @param {string} key @param {any} decision
+   * Bring a request cache up to date: true when it can be kept, having dropped
+   * the decisions that read a target changed since, false when it must be
+   * rebuilt (a whole drop since, or more changes than `#changes` keeps).
+   * @param {{ generation: number, revision: number, decisions: RequestDecisions }} cache
    */
-  #remember(decisions, key, decision) {
-    decisions.set(key, decision);
-    if (decisions.size > this.maxCachedDecisions) {
-      const oldest = decisions.keys().next().value;
-      if (oldest !== undefined) decisions.delete(oldest);
+  #catchUp(cache) {
+    if (cache.revision === this.#revision) return true;
+    if (cache.generation !== this.#generation || cache.revision < this.#changesFrom) return false;
+    /** @type {Set<string>} */
+    const changed = new Set();
+    for (const change of this.#changes) {
+      if (change.revision > cache.revision) for (const targetKey of change.targetKeys) changed.add(targetKey);
     }
+    cache.decisions.drop(changed);
+    cache.revision = this.#revision;
+    return true;
   }
 
   /**
@@ -1860,7 +1904,15 @@ export class GovernanceRuntime extends Emitter {
     const isObject = viewer !== null && typeof viewer === "object";
     if (isObject) {
       const kept = this.#viewerCaches.get(/** @type {object} */ (viewer));
-      if (kept && kept.generation === this.#generation) {
+      if (kept && kept.revision === this.#revision) {
+        return kept;
+      }
+      if (kept && this.#catchUp(kept)) {
+        // Reports, mutes or overrides changed: the snapshot (and, for the
+        // current viewer, the overrides) are read again; the viewer's own
+        // follows and mutes can't have changed without a whole drop.
+        kept.snapshot = { ...this.snapshot(), trust: kept.snapshot.trust };
+        if (kept.current) kept.viewerState = { ...kept.viewerState, overrides: this.overrides.toMap() };
         return kept;
       }
     }
@@ -1878,8 +1930,11 @@ export class GovernanceRuntime extends Emitter {
     /** @param {string[] | undefined} given @param {Set<string>} own */
     const known = (given, own) => (given !== undefined ? new Set(given) : current ? own : new Set());
     const base = this.snapshot();
+    /** @type {ViewerCache} */
     const entry = {
       generation: this.#generation,
+      revision: this.#revision,
+      current,
       snapshot: { ...base, trust: { contacts: known(read.follows, this.trust.contacts), seeds: this.trust.seeds } },
       viewerState: {
         blocks: current ? this.trust.blocks : new Set(),
@@ -1887,8 +1942,7 @@ export class GovernanceRuntime extends Emitter {
         mutedEvents: known(read.mutes.events, this.trust.mutedEvents),
         overrides: current ? this.overrides.toMap() : new Map(),
       },
-      /** @type {Map<string, any>} */
-      decisions: new Map(),
+      decisions: new RequestDecisions(this.maxCachedDecisions),
     };
     if (isObject) {
       this.#viewerCaches.set(/** @type {object} */ (viewer), entry);
