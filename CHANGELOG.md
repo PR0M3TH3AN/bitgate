@@ -7,6 +7,21 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: how old a saved copy is, and a quiet retry
+
+- **A saved copy is used at any age.** Decisions don't change with it.
+  `runtime.savedAt` (also in `describe()`) gives when the saved copies read
+  back were saved: `{ lists, viewer }`, unix seconds or `null`.
+- **`explain().asOf`** says when the saved copy the operator's lists come from
+  was saved, while no load has replaced it this session.
+- **A failed load is retried quietly** while the lists come from a saved copy:
+  at 5 s, 30 s and 2 min, then every 5 min, until relays answer. Each retry
+  emits `load-retried` (`{ attempt, ok }`). A load the application starts
+  replaces the pending retry, `destroy()` stops it, and `loadRetryDelays`
+  sets the delays (`[]` for none).
+- What a visitor sees doesn't change. How fresh the viewer object is stays the
+  application's call, as in BitFeed.
+
 ### Added: the `bitgate/1` policy document, written down
 
 - `docs/governance-lists.md` has a new section, "Policy documents
