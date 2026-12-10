@@ -147,6 +147,15 @@ function deepFreeze(value) {
 /** @param {NostrEvent} event @returns {string} The d tag's value, or "" */
 const getDTag = (event) => (Array.isArray(event.tags) ? event.tags.find((tag) => Array.isArray(tag) && tag[0] === "d")?.[1] : undefined) ?? "";
 
+/**
+ * Whether a copy loses to one already taken: older, or the same age with the
+ * larger id (the loader's selectReplaceable order).
+ * @param {NostrEvent} event
+ * @param {{ created_at: number, id: string }} seen
+ */
+const isOlderCopy = (event, seen) =>
+  event.created_at < seen.created_at || (event.created_at === seen.created_at && event.id > seen.id);
+
 export class GovernanceRuntime extends Emitter {
   /** @type {import('./viewer.js').BitViewer | { pubkey: string }} The viewer as given; see {@link GovernanceRuntime#viewer} */
   #viewer = { pubkey: "" };
@@ -169,6 +178,12 @@ export class GovernanceRuntime extends Emitter {
    * @type {{ created_at: number, id: string } | null}
    */
   #policyCopy = null;
+  /**
+   * The newest root role document taken this session; an older copy never
+   * replaces it.
+   * @type {{ created_at: number, id: string } | null}
+   */
+  #rolesCopy = null;
   /** Finished decisions for requests without a viewer, for the current generation. */
   #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
 
@@ -480,6 +495,22 @@ export class GovernanceRuntime extends Emitter {
     }
 
     if (event.kind === CANONICAL_KIND) {
+      const governance = parseIdentifier(getDTag(event));
+      // A policy document is known by its d, before its content is read: a
+      // newest copy that can't be read still keeps an older one out.
+      if (governance?.scope === "policy") {
+        return this.#ingestPolicy(event);
+      }
+      // The loader asks relays only for this deployment's v1 documents; an
+      // event handed in directly is held to the same rule.
+      if (governance && (governance.namespace !== this.namespace || governance.version !== "1")) {
+        this.emit("rejected", {
+          reason: governance.namespace !== this.namespace ? "other-namespace" : "unknown-version",
+          id: event.id,
+        });
+        return false;
+      }
+
       const roles = decodeRoles(event);
       if (roles) {
         // The roster is the root of the entire trust model: it decides who may
@@ -494,14 +525,19 @@ export class GovernanceRuntime extends Emitter {
         if (!this.#adminIngestAllowed()) {
           return false;
         }
+        // As the loader does: the newest copy wins, and an older one arriving
+        // later never replaces it.
+        const seen = this.#rolesCopy;
+        if (seen?.id === event.id) {
+          return true;
+        }
+        if (seen && isOlderCopy(event, seen)) {
+          this.emit("rejected", { reason: "older", id: event.id });
+          return false;
+        }
+        this.#rolesCopy = { created_at: event.created_at, id: event.id };
         this.admin.setRoles(roles);
         return true;
-      }
-
-      // A policy document is known by its d, before its content is read: a
-      // newest copy that can't be read still keeps an older one out.
-      if (parseIdentifier(getDTag(event))?.scope === "policy") {
-        return this.#ingestPolicy(event);
       }
 
       const contribution = decodeContribution(event);
@@ -717,7 +753,7 @@ export class GovernanceRuntime extends Emitter {
     if (seen?.id === event.id) {
       return true;
     }
-    if (seen && (event.created_at < seen.created_at || (event.created_at === seen.created_at && event.id > seen.id))) {
+    if (seen && isOlderCopy(event, seen)) {
       this.emit("policy-rejected", { reason: "older", publisher });
       return false;
     }

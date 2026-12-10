@@ -25,6 +25,10 @@ public API changes with it.
   `other-namespace`, `unknown-version`, `not-root`, `older` or `invalid`.
 - `decodePolicy` refuses an event whose `scope` tag says anything but
   `policy`, as the list readers already did.
+- `ingestEvent` follows the loader's rules for roles and lists too: it reads
+  them only under this deployment's namespace and `v1`, and an older role
+  document never replaces a newer one. `rejected` says why:
+  `other-namespace`, `unknown-version` or `older`.
 
 ### Added: BitVid's verdict ↔ the canonical decision
 

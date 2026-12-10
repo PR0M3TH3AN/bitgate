@@ -29,7 +29,10 @@ example. (A listing may also be another addressable kind under a platform; see
 
 1. **Ask for exactly the list you want.** Filter relays by `kinds: [30078]`,
    `authors: [<signer>]` and `#d: [<the exact d below>]`. Never fetch "an
-   author's 30078 events" and guess which are lists.
+   author's 30078 events" and guess which are lists. A reader handed events
+   some other way holds them to the same rule: BitGate's `ingestEvent` reads
+   a governance document only under its own namespace and `v1`, and keeps the
+   newest role document, as its loader does.
 2. **The `d` grammar is the discriminator.** A governance `d` is
    `<namespace>:governance:<scope>:v<version>`, with an optional
    `:<subject coordinate>` on the end. Nothing else is read as a governance
