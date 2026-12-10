@@ -75,6 +75,14 @@ npm run build:widget      # → packages/widget/dist/bitgate.js</code></pre>
         that publishes the moderator roster. It is configuration, not something
         discovered at runtime.
       </p>
+      <div class="callout">
+        <strong>Serve the page; don't open it from disk.</strong> The script is
+        an ES module, and Chrome and Safari refuse module scripts on a
+        <code>file://</code> page, so nothing loads. Firefox loads them from the
+        page's own folder or below. Any local static server works everywhere,
+        for example <code>python3 -m http.server 8000</code> and then
+        <code>http://localhost:8000/</code>.
+      </div>
     </li>
 
     <li>

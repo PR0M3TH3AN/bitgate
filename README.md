@@ -75,6 +75,19 @@ npm install && npm run build:widget   # produces packages/widget/dist/bitgate.js
 That is the whole integration. The provider builds a runtime, loads
 administrative state, and descendants find it themselves — no wiring code.
 
+**Serve the page; don't open it from disk.** `bitgate.js` is an ES module, and
+Chrome and Safari (WebKit) refuse module scripts on a `file://` page, so
+nothing loads and no element is defined. Firefox loads them from the page's
+own folder or below. Any local static server works in every browser, and
+`localhost` counts as a secure origin:
+
+```bash
+python3 -m http.server 8000   # then open http://localhost:8000/
+```
+
+In this repository, `npm run dev:site` builds and serves the site at
+`http://localhost:4174`.
+
 Sign in with BitLogin and BitGate knows who the viewer is:
 
 ```js

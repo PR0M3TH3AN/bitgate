@@ -7,6 +7,15 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Docs — pages opened from disk
+
+- The README, the integration guide ("Common mistakes") and the site's docs
+  page now say that `bitgate.js` needs a served page: Chrome and Safari refuse
+  ES modules on `file://`, while Firefox loads them from the page's own folder
+  or below. They name a local server (`python3 -m http.server`, or
+  `npm run dev:site` in this repository). Checked in Chrome 158, Firefox 161 and
+  WebKit.
+
 ### Fixed — a relay answering first can no longer hide a list; each signature is checked once
 
 - **The relay transport sets a copy aside as a repeat only when all seven
