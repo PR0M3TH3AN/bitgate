@@ -17,6 +17,19 @@ public API changes with it.
   still says why in one line from `explain()`; `veil.explainWords` words it.
   On profiles that leave overrides on (the default), nothing changes.
 
+### Added: the root's policy is saved with its lists
+
+- `persist()` saves the root's policy with the operator's lists, along with
+  which copy it was; `hydrate()` restores it at any age. An offline visit now
+  decides with the operator's rules as well as the operator's lists, instead
+  of the application's default.
+- Only the configured root's copy is restored, it is checked as a fresh
+  document would be, and it never replaces a newer copy already seen. A newer
+  copy from a load replaces it.
+- Documented: a policy has no expiry, and revocation is replacement (deletion
+  requests are not read). `docs/governance-lists.md`, "Expiry, revocation,
+  caching and offline".
+
 ### Docs: what each effect means for a visitor
 
 - New `docs/effects.md`: every step of the four axes (downrank; warn,

@@ -813,6 +813,15 @@ export class GovernanceRuntime extends Emitter {
       },
       contributions: this.admin.contributions,
       listsRead: Array.from(this.admin.listsRead.entries()),
+      // The root's policy rides with its lists, so an offline visit decides
+      // with the operator's rules as well as the operator's lists.
+      rootPolicy: this.policies.rootPolicy
+        ? {
+            publisher: this.configuredRoot || this.admin.authority.root || "",
+            document: JSON.parse(JSON.stringify(this.policies.rootPolicy)),
+            copy: this.#policyCopy,
+          }
+        : null,
     });
 
     if (this.viewerPubkey) {
@@ -864,6 +873,7 @@ export class GovernanceRuntime extends Emitter {
           read: Array.isArray(admin.listsRead) ? admin.listsRead : [],
         });
       }
+      this.#hydrateRootPolicy(admin.rootPolicy, this.configuredRoot || cachedRoot);
       const savedAt = Number.isFinite(admin.savedAt) ? Number(admin.savedAt) : null;
       this.#savedCopies.lists = savedAt;
       // Until a load succeeds this session, the lists in use are this copy.
@@ -899,6 +909,36 @@ export class GovernanceRuntime extends Emitter {
 
     this.diagnostics.hydratedFromCache = restored;
     return restored;
+  }
+
+  /**
+   * Restore the root's policy from a saved copy, at any age. Only the
+   * deployment's root's copy is taken, it is checked as a fresh document
+   * would be, and it never replaces a newer copy already seen this session.
+   *
+   * @param {any} saved - `rootPolicy` from the saved copy
+   * @param {string} root - The deployment's root
+   */
+  #hydrateRootPolicy(saved, root) {
+    if (!saved || typeof saved !== "object" || !root || normalizePubkey(saved.publisher ?? "") !== root) {
+      return;
+    }
+    const copy =
+      saved.copy && Number.isFinite(saved.copy.created_at) && typeof saved.copy.id === "string"
+        ? { created_at: Number(saved.copy.created_at), id: saved.copy.id }
+        : null;
+    const seen = this.#policyCopy;
+    if (seen && (!copy || seen.id === copy.id || isOlderCopy(/** @type {any} */ (copy), seen))) {
+      return;
+    }
+    let policy;
+    try {
+      policy = normalizePolicyDefinition(saved.document);
+    } catch {
+      return;
+    }
+    if (copy) this.#policyCopy = copy;
+    this.policies.setRootPolicy(policy);
   }
 
   /**
