@@ -1,4 +1,5 @@
 // bitgate lists show | add | remove | new
+// bitgate policy show
 //
 // The operator keeps the portal's signed allow and block lists from his own
 // machine. `show` is read-only and needs no key. `add` and `remove` change
@@ -8,16 +9,25 @@
 // only where no copy of it exists. Nothing is signed or sent without --yes,
 // and the key is read only from --key-file, in this process.
 //
+// `policy show` is read-only too: it reads the policy one named publisher
+// has published (bitgate/1), checked as a reader would, so a builder can see
+// it and copy it. A policy is found by naming who published it; there is no
+// directory to search (docs/governance-lists.md, "Finding a policy").
+//
 // Exit codes: 0 done (or a dry run, or nothing to do); 1 refused or failed;
 // 2 a usage error.
 
+import { normalizePolicyDefinition } from "@bitgate/core";
 import {
+  LIST_MAX_FUTURE_SECONDS,
   OPERATOR_LISTS,
+  canonicalIdentifier,
   checkPlannedList,
   chooseCurrentList,
   encodeNpub,
   normalizeListEntry,
   normalizePubkeyInput,
+  decodePolicy,
   operatorListAddress,
   planListChange,
   planNewList,
@@ -42,6 +52,7 @@ const USAGE = `Usage:
   bitgate lists add    <list> <entry> (--operator <npub|hex> | --key-file <path>) [--yes] [--new] [--namespace …] [--relays …] [--json]
   bitgate lists remove <list> <entry> (--operator <npub|hex> | --key-file <path>) [--yes] [--namespace …] [--relays …] [--json]
   bitgate lists new    <list> (--operator <npub|hex> | --key-file <path>) [--yes] [--namespace …] [--relays …] [--json]
+  bitgate policy show  --operator <npub|hex> [--namespace bitportal] [--relays <urls>] [--json]
 
 Lists: ${Object.keys(OPERATOR_LISTS).join(", ")}
 Entries: a world as 37300:<hex>:<name> or an naddr; an item as 37303:<maker hex>:<name> or an naddr;
@@ -52,7 +63,8 @@ shops (worlds that may be paid a share for what is sold in them) is always bitun
 new starts a list with no entries, where none exists: a list never published reads as "not found",
 which a reader can't tell from "not read yet"; an empty one reads as "nothing on it".
 Without --yes, add, remove and new only show what would change: nothing is signed or sent.
---key-file is read only by this process and never printed; it must not be readable by other users (chmod 600).`;
+--key-file is read only by this process and never printed; it must not be readable by other users (chmod 600).
+policy show prints the policy that publisher has published for <namespace>, to read or copy.`;
 
 /**
  * Many relays refuse events larger than this (strfry's default, for one).
@@ -125,7 +137,7 @@ export async function main(argv, io) {
       return positional.length === 0 && !flags.help ? 2 : 0;
     }
     const [group, action, ...rest] = positional;
-    if (group !== "lists") {
+    if (group !== "lists" && group !== "policy") {
       throw new UsageError(`Unknown command ${JSON.stringify(group)}`);
     }
     const context = {
@@ -137,6 +149,11 @@ export async function main(argv, io) {
       now: io.now ?? (() => Math.floor(Date.now() / 1000)),
       timeoutMs: io.timeoutMs ?? 8000,
     };
+    if (group === "policy") {
+      if (action !== "show") throw new UsageError(`Unknown action ${JSON.stringify(action ?? "")}: policy has show`);
+      if (rest.length) throw new UsageError("policy show takes no list or entry");
+      return await showPolicy(context);
+    }
     if (action === "show") {
       if (rest.length > 1) throw new UsageError("show takes at most one list");
       return await show(context, rest[0]);
@@ -191,6 +208,101 @@ function whoOperates(context, { needKey }) {
     throw new UsageError("Name the operator with --operator (or --key-file)");
   }
   return { operator, key };
+}
+
+/**
+ * Read the policy a named publisher has published, checked as a reader would:
+ * only their own signed copies, none dated more than ten minutes ahead, the
+ * newest wins (ties to the smallest id), and a newest copy that isn't a valid
+ * policy is reported as unreadable rather than passed over for an older one.
+ *
+ * @param {Context} context
+ * @returns {Promise<number>}
+ */
+async function showPolicy(context) {
+  const { io, flags, namespace, relays } = context;
+  if (typeof flags["key-file"] === "string" || flags.yes || flags.new) {
+    throw new UsageError("policy show is read-only: it takes --operator, never --key-file, --yes or --new");
+  }
+  const { operator } = whoOperates(context, { needKey: false });
+  const d = canonicalIdentifier(namespace, "policy");
+  const filter = { kinds: [30078], authors: [operator], "#d": [d] };
+  const fetched = await fetchFromRelays(relays, filter, { connect: context.connect, timeoutMs: context.timeoutMs });
+  const now = context.now();
+
+  /** @type {Map<string, any>} */
+  const copies = new Map();
+  let unverified = 0;
+  /** @type {string[]} */
+  const futureDated = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const event of /** @type {any[]} */ (fetched.events)) {
+    // Each relay may hand back the same copy; count each copy once.
+    if (!event || event.pubkey !== operator || seen.has(event.id)) continue;
+    seen.add(event.id);
+    if (!verifyEvent(event)) {
+      unverified += 1;
+      continue;
+    }
+    if (event.created_at > now + LIST_MAX_FUTURE_SECONDS) {
+      futureDated.push(event.id);
+      continue;
+    }
+    copies.set(event.id, event);
+  }
+  const newest = [...copies.values()].sort(
+    (a, b) => b.created_at - a.created_at || String(a.id).localeCompare(String(b.id)),
+  )[0];
+  let policy = null;
+  if (newest) {
+    try {
+      const decoded = decodePolicy(newest);
+      policy = decoded ? normalizePolicyDefinition(decoded) : null;
+    } catch {
+      policy = null;
+    }
+  }
+  const answered = fetched.answered.length > 0;
+  const report = {
+    operator,
+    namespace,
+    kind: 30078,
+    d,
+    found: Boolean(newest),
+    readable: Boolean(policy),
+    eventId: newest?.id ?? null,
+    writtenAt: newest?.created_at ?? null,
+    policy,
+    answered: fetched.answered,
+    silent: fetched.silent,
+    futureDated,
+    unverified,
+  };
+  if (flags.json) {
+    io.out(JSON.stringify(report, null, 2));
+    return answered ? 0 : 1;
+  }
+  io.out(`Policy of ${person(operator)} in ${namespace} (kind 30078, d ${d}), from ${relays.length} relay(s):`);
+  if (!answered) {
+    io.err("No relay answered.");
+    return 1;
+  }
+  if (!newest) {
+    io.out(`  none published (asked ${fetched.answered.length} relay(s) that answered)`);
+  } else if (!policy) {
+    io.out(`  UNREADABLE: the newest copy ${newest.id} isn't a valid policy; readers keep the policy they had`);
+  } else {
+    const profiles = Object.keys(policy.profiles);
+    io.out(`  ${policy.id} ${policy.version} · written ${when(newest.created_at)} · event ${newest.id}`);
+    io.out(`  profiles: ${profiles.join(", ")} (default ${policy.defaultProfile})`);
+    io.out("");
+    io.out(JSON.stringify(policy, null, 2));
+  }
+  if (futureDated.length) io.out(`  warning: ${futureDated.length} copy(ies) dated more than ten minutes ahead, set aside: ${futureDated.join(", ")}`);
+  if (unverified) io.out(`  warning: ${unverified} copy(ies) failed their signature check and were ignored`);
+  if (fetched.silent.length) io.out(`  silent: ${fetched.silent.join(", ")}`);
+  return 0;
 }
 
 /**

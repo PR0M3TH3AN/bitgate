@@ -81,6 +81,17 @@ node packages/cli/src/bin.js lists show --operator <your npub>
 node packages/cli/src/bin.js lists show worlds-blocked --operator <your npub>
 ```
 
+### Read a published policy (read-only, no key)
+
+```bash
+node packages/cli/src/bin.js policy show --operator <their npub> --namespace <name>
+```
+
+It reads the newest copy of that publisher's policy for that namespace,
+checked as a reader would (their own signature, none dated far ahead, ties to
+the smallest id), and prints it to read or copy. A newest copy that isn't a
+valid policy is reported as unreadable. `--json` prints the whole report.
+
 ### Change one entry
 
 First without `--yes`. This is a dry run: it shows the list before and after,
@@ -207,7 +218,7 @@ why" below.
 | Flag | Meaning |
 | --- | --- |
 | `--key-file <path>` | your key file; needed for `--yes` |
-| `--operator <npub\|hex>` | whose lists. `show` needs it; `add`, `remove` and `new` can take it from the key file |
+| `--operator <npub\|hex>` | whose lists (or, for `policy show`, whose policy). `show` needs it; `add`, `remove` and `new` can take it from the key file |
 | `--yes` | sign and send. Without it, only show what would change |
 | `--new` | with `add`: start a list that doesn't exist yet, with that entry. (`lists new` starts one with none, and takes no `--new`) |
 | `--namespace <name>` | default `bitportal`; the item lists use `<name>.items` |

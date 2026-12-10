@@ -269,8 +269,11 @@ unchanged.
       applies when relays are down. No signature check means unread, and the
       console says so. Reports and mutes hold nothing. See the integration
       guide, "When the operator's lists can't be read".
-- [ ] Decide how policy profile discovery works without creating a centralized
-      authority or leaking private application context.
+- [x] Decide how policy profile discovery works without creating a centralized
+      authority or leaking private application context: by naming who
+      published it, with no directory, registry or search. `bitgate policy
+      show` reads a named publisher's policy to copy or pin
+      (`docs/governance-lists.md`, "Finding a policy"; 2026-12-10).
 - [x] Decide whether standalone output is generated from the canonical engine
       directly or from a separately maintained browser entry point: directly,
       `packages/standalone` bundles `@bitgate/core` and `@bitgate/nostr`.
