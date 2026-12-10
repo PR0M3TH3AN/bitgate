@@ -17,6 +17,10 @@
     "./profile": {
       "types": "./dist/types/profile.d.ts",
       "import": "./src/profile.js"
+    },
+    "./moderation": {
+      "types": "./dist/types/moderation.d.ts",
+      "import": "./src/moderation.js"
     }
   },
   "scripts": {
