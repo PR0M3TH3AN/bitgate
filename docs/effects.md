@@ -45,7 +45,7 @@ for a few trusted reports or mutes.
   the veil still says why in one line, from `explain()` ("Shown blurred
   because …", "Hidden because …"); set `veil.explainWords` to word it.
 - **Show anyway** reveals the item on this page for this visitor, and the veil
-  fires `revealed`. A viewer's override saved with `runtime.overrides` lowers
+  fires `bitgate:revealed`. A viewer's override saved with `runtime.overrides` lowers
   the decision itself (reason `viewer-override`), and only on a profile with
   `allowViewerOverride` on. It also asks for an explicit action before
   interacting (below).

@@ -225,9 +225,9 @@ Open:
       malformed root policies are tested (`packages/runtime/test/runtime.test.js`,
       `tests/vectors/policies.test.js`, `packages/runtime/test/saved-policy.test.js`);
       policies don't expire, so there is no expiry to test.
-- [ ] Add browser integration tests for the standalone `bitgate.js` artifact
-      from vanilla HTML. The widget is tested under happy-dom; the standalone
-      file only from Node.
+- [x] Add browser integration tests for the standalone `bitgate.js` artifact
+      from vanilla HTML: `npm run check:browser` (`scripts/check-browser.mjs`),
+      headless Chrome, both `bitgate.js` files, in CI (2026-12-10).
 - [x] Test the npm package and ES-module import paths from a clean consumer
       project: `npm run check:consumer` (`scripts/check-consumer.mjs`), in CI.
       It found runtime's types needing `@types/node`, fixed (2026-12-10).

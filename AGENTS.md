@@ -33,9 +33,14 @@ Requires Node >= 22. Install with `npm ci` (or `npm install`).
   packs the public packages, installs them into a clean project outside the
   repository, imports every export path, type-checks against the shipped
   `.d.ts` files, and imports the standalone `bitgate.js`.
+- Run `npm run check:browser` after `build:widget` and `build:standalone`: it
+  serves plain HTML pages from 127.0.0.1 and drives both `bitgate.js` files in
+  headless Chrome (the installed one; `BITGATE_BROWSER=chromium` for
+  Playwright's own).
 - CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`,
-  `npm run build:types`, `npm run build:standalone` and `npm run check:consumer`
-  on Node 22 — match that locally before pushing.
+  `npm run build:types`, `npm run build:standalone`, `npm run check:consumer`,
+  `npm run build:widget` and `npm run check:browser` on Node 22 — match that
+  locally before pushing.
 
 ## Conventions
 
