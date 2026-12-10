@@ -42,8 +42,12 @@ export const DENY_LIST_KINDS = Object.freeze(["user-deny", "event-deny", "addres
  *     (`relaysAnswered`) or an earlier read found it known empty (`knownEmpty`).
  *   - `not_found`: no copy came back and it isn't known empty, or every copy
  *     is dated ahead.
- *   - `unreadable`: the newest copy failed its signature check or can't be
- *     decoded. An older copy is not used in its place.
+ *   - `unreadable`: the newest copy is signed by the operator but its content
+ *     can't be parsed. An older copy is not used in its place.
+ *
+ *   A copy that fails the signature check is not a copy at all: it is dropped
+ *   before anything else (choosing the newest, "dated ahead", "unreadable"),
+ *   so a copy the operator didn't sign can never hold a list.
  * @property {string[]} futureDated - Ids of copies dated more than ten minutes
  *   ahead. Any one holds the list, whatever its status.
  */
@@ -102,7 +106,8 @@ export function isListRead(row) {
  * @param {number} options.now - Unix seconds
  * @param {(event: NostrEvent) => boolean} options.isVerified - Whether a copy's
  *   signature checked out. Required: a copy nobody checked is not the list.
- *   Pass `() => true` only for events you checked yourself.
+ *   A copy that fails it is ignored, as if no relay had sent it. Pass
+ *   `() => true` only for events you checked yourself.
  * @param {number} [options.relaysAnswered] - How many relays sent EOSE for the
  *   lists request. With 2 or more, a list no relay had is `known_empty`.
  * @param {readonly string[]} [options.knownEmpty] - `"<signer-hex>:<d>"` pairs
@@ -135,6 +140,9 @@ export function resolveListsRead(events, options) {
     if (event?.pubkey !== signer) continue;
     const kind = listKindOf(event, namespace);
     if (!kind) continue;
+    // A copy the operator didn't sign isn't a copy. Dropped here, before the
+    // newest is chosen and before "dated ahead" or "unreadable" is decided.
+    if (isVerified(event) !== true) continue;
     copies.set(kind, [...(copies.get(kind) ?? []), event]);
   }
 
@@ -149,11 +157,7 @@ export function resolveListsRead(events, options) {
     const futureDated = ahead.map((event) => String(event.id));
     const newest = current[0];
     if (newest) {
-      const decoded = isVerified(newest)
-        ? newest.kind === LEGACY_KIND
-          ? decodeLegacyList(newest)
-          : decodeContribution(newest)
-        : null;
+      const decoded = newest.kind === LEGACY_KIND ? decodeLegacyList(newest) : decodeContribution(newest);
       if (!decoded) return { list: kind, signer, d, status: "unreadable", futureDated };
       return { list: kind, signer, d, status: decoded.targets.length ? "ok" : "empty", futureDated };
     }

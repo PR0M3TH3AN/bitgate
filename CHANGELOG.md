@@ -20,8 +20,10 @@ public API changes with it.
   known empty: two or more relays answered and none had the root's copy. That
   case logs once: "No block list published for npub…; showing everyone.
   Publish one with `bitgate lists new`." It holds when no relay answered, one
-  did, a copy can't be read, a copy is dated more than ten minutes ahead, or
-  the list is someone else's under the same name.
+  did, a copy the root signed can't be parsed, a copy the root signed is dated
+  more than ten minutes ahead, or the list is someone else's under the same
+  name. A copy that fails the signature check is ignored before anything else
+  is decided, as BitFeed does: only the operator's own copies count.
 - **`runtime.listsState`**: `"waiting"`, `"read"` or `"unreachable"`. The last
   is set once a load ends, within the relay time limit, with a list unread.
 - **`<bitgate-veil>`** shows a held item as one line, "Waiting for the
