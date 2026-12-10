@@ -410,6 +410,23 @@ The wording is `EXPLANATION_WORDS`. Pass `words: { effects, reasons }` to
 replace any phrase; reason phrases fill `{count}`, `{people}`, `{category}`,
 `{threshold}` and `{source}`, and drop a `[ … ]` part whose field is missing.
 
+### When signals disagree or repeat
+
+Ambiguous evidence means signed signals about one target that disagree, or
+that arrive more than once. What BitGate does
+(`packages/runtime/test/ambiguous-evidence.test.js`):
+
+- **Two lists disagree.** One honoured list blocks and another allows, or
+  says nothing: the block wins. An allow never lifts a block. The block is the
+  cause in `explain()`, and `evidence.userAllowed` is true.
+- **One report through two relays** counts once. A report is one entry per
+  target, reporter and category, so the same reporter publishing it again
+  counts once too.
+- **Two copies of one list with the same `created_at`.** A load takes the copy
+  with the lowest id, as NIP-01 says, whatever order the relays answer in.
+- **A report about an id that no longer resolves** stands on the id alone:
+  an event target needs no author for its reports to count.
+
 ## 6. Define your roles
 
 Roles are application-defined bundles over a fixed capability vocabulary:

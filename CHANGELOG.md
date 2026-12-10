@@ -7,6 +7,15 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Tests: ambiguous evidence
+
+- `packages/runtime/test/ambiguous-evidence.test.js` pins what happens when
+  signed signals about one target disagree or repeat: a block beats an allow
+  or silence, a report seen twice counts once, two same-second copies of a
+  list load as the lowest id whatever the relay order, and a report about an
+  id that no longer resolves stands on the id. Documented in the integration
+  guide, "When signals disagree or repeat".
+
 ### Added: a real-browser check of both `bitgate.js` files
 
 - `npm run check:browser` serves plain HTML pages from 127.0.0.1 and loads
