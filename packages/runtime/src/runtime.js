@@ -6,6 +6,8 @@
 
 import {
   NEUTRAL_POLICY,
+  axisForAction,
+  composeDecisions,
   evaluateTarget,
   getActorCapabilities,
   getTargetKey,
@@ -13,6 +15,7 @@ import {
   isValidTarget,
   normalizePolicyDefinition,
   normalizePubkey,
+  resolveProfile,
   serializeAdminState,
 } from "@bitgate/core";
 import {
@@ -71,6 +74,7 @@ const LEGACY_IDENTIFIERS = [
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
 import { readViewer } from "./viewer.js";
+import { itemKey, itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
   OverrideStore,
@@ -139,6 +143,17 @@ export class GovernanceRuntime extends Emitter {
   #viewer = { pubkey: "" };
   /** Which viewer fields the caller said it knows; a known field is not replaced from the cache. */
   #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
+  /** Bumped whenever a decision may change; a per-viewer cache from an older generation is dropped. */
+  #generation = 0;
+  /**
+   * Decisions for a per-call viewer, keyed by the viewer object the caller
+   * passed. Nothing is shared between objects, and an object the caller lets
+   * go takes its decisions with it.
+   * @type {WeakMap<object, { generation: number, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: Map<string, any> }>}
+   */
+  #viewerCaches = new WeakMap();
+  /** Finished decisions for requests without a viewer, for the current generation. */
+  #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
 
   /**
    * @param {Object} options
@@ -1222,6 +1237,7 @@ export class GovernanceRuntime extends Emitter {
   /** @param {string} pubkey - Normalized hex, or "" */
   #switchViewer(pubkey) {
     this.viewerPubkey = pubkey;
+    this.#generation += 1;
     this.decisionCache.clear();
     this.trust.clearViewerState();
     this.overrides.clearOverrides();
@@ -1290,7 +1306,8 @@ export class GovernanceRuntime extends Emitter {
    */
   invalidateDecisions(targetKeys) {
     // Any change that reaches a decision also invalidates the materialized
-    // snapshot it was derived from.
+    // snapshot it was derived from, and every per-viewer cache.
+    this.#generation += 1;
     this.cachedSnapshot = null;
     this.cachedSnapshotFingerprint = "";
 
@@ -1309,14 +1326,163 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * Evaluate one target.
-   * @param {GovernanceTarget} target
-   * @param {Object} [options]
+   * Decide about an item: the one entry point.
+   *
+   * Two forms, told apart by shape:
+   *
+   * - `evaluate({ item, action?, viewer?, profile? })`: what `viewer` may do
+   *   with `item`. `item` is a target, a Nostr event, or a hex key, npub,
+   *   note1 or naddr. `action` (default `"view"`) picks the profile of that
+   *   name when the policy has one, else the default profile (`profile` names
+   *   one outright), and says which axis to read (`axisForAction`). The
+   *   decision keeps all four axes and adds `action` and `axis`.
+   *   Without `viewer`, the runtime's current viewer is used, as always. With
+   *   one (a BitViewer v1 object or a key), the decision is for that person
+   *   and changes nothing in the runtime: its `follows` and `mutes` count for
+   *   the call only, and blocks and overrides apply only when its key is the
+   *   current viewer's. Decisions for a viewer object are cached per object.
+   * - `evaluate(target, { profile?, surface? })`: one target, as before.
+   *
+   * @param {{ item: unknown, action?: string, viewer?: string | import('./viewer.js').BitViewer, profile?: string } | GovernanceTarget} request
+   * @param {Object} [options] - For the target form only
    * @param {string} [options.profile]
    * @param {string} [options.surface]
+   * @returns {GovernanceDecision & { action?: string, axis?: import('@bitgate/core').DecisionAxis }}
+   * @throws {TypeError} When the argument is neither form
+   */
+  evaluate(request, options = {}) {
+    if (request !== null && typeof request === "object" && !Array.isArray(request)) {
+      if ("item" in request) {
+        return this.#evaluateRequest(/** @type {any} */ (request));
+      }
+      if ("type" in request) {
+        return this.#evaluateTarget(/** @type {GovernanceTarget} */ (request), options);
+      }
+    }
+    throw new TypeError(
+      'evaluate takes { item, action?, viewer?, profile? } or a target { type: "user" | "event" | "address", … }',
+    );
+  }
+
+  /**
+   * @param {{ item: unknown, action?: unknown, viewer?: unknown, profile?: unknown }} request
+   */
+  #evaluateRequest({ item, action = "view", viewer, profile }) {
+    if (typeof action !== "string" || !action.trim()) {
+      throw new TypeError("evaluate: action must be a non-empty string");
+    }
+    if (profile !== undefined && (typeof profile !== "string" || !profile.trim())) {
+      throw new TypeError("evaluate: profile must be a non-empty string");
+    }
+    const policy = this.policies.policy;
+    const profileName = /** @type {string | undefined} */ (
+      profile ?? (Object.hasOwn(policy.profiles, action) ? action : undefined)
+    );
+    const axis = axisForAction(action, resolveProfile(policy, { surface: action, policyProfile: profileName }));
+    const targets = itemTargets(item);
+
+    const key = `${profileName ?? ""}|${action}|${itemKey(targets)}`;
+    if (viewer === undefined) {
+      if (this.#requestCache.generation !== this.#generation) {
+        this.#requestCache = { generation: this.#generation, decisions: new Map() };
+      }
+      const kept = this.#requestCache.decisions.get(key);
+      if (kept) {
+        this.diagnostics.cacheHits += 1;
+        return kept;
+      }
+      const decisions = targets.map((target) => this.#evaluateTarget(target, { profile: profileName }));
+      const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis });
+      this.#remember(this.#requestCache.decisions, key, decision);
+      return decision;
+    }
+
+    const cache = this.#viewerCache(viewer);
+    const cached = cache.decisions.get(key);
+    if (cached) {
+      this.diagnostics.cacheHits += 1;
+      return cached;
+    }
+    const context = {
+      surface: profileName ?? "default",
+      policyProfile: profileName,
+      policy,
+      now: this.now(),
+      snapshotFingerprint: this.snapshotFingerprint(),
+    };
+    const decisions = targets.map((target) => evaluateTarget(target, cache.snapshot, context, cache.viewerState));
+    const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis });
+    this.diagnostics.cacheMisses += 1;
+    this.#remember(cache.decisions, key, decision);
+    return decision;
+  }
+
+  /**
+   * Keep a finished decision, dropping the oldest past the cache ceiling.
+   * @param {Map<string, any>} decisions @param {string} key @param {any} decision
+   */
+  #remember(decisions, key, decision) {
+    decisions.set(key, decision);
+    if (decisions.size > this.maxCachedDecisions) {
+      const oldest = decisions.keys().next().value;
+      if (oldest !== undefined) decisions.delete(oldest);
+    }
+  }
+
+  /**
+   * The snapshot and viewer state for a per-call viewer. A viewer object keeps
+   * its cache until a decision may change; a key string gets a fresh one each
+   * call.
+   *
+   * @param {unknown} viewer
+   */
+  #viewerCache(viewer) {
+    const isObject = viewer !== null && typeof viewer === "object";
+    if (isObject) {
+      const kept = this.#viewerCaches.get(/** @type {object} */ (viewer));
+      if (kept && kept.generation === this.#generation) {
+        return kept;
+      }
+    }
+
+    let read;
+    if (isObject) {
+      read = readViewer(/** @type {any} */ (viewer));
+    } else if (typeof viewer === "string") {
+      read = readViewer(viewer.trim() ? { pubkey: viewer } : {});
+    } else {
+      throw new TypeError("evaluate: viewer must be a BitViewer object or a key");
+    }
+
+    const current = read.pubkey !== "" && read.pubkey === this.viewerPubkey;
+    /** @param {string[] | undefined} given @param {Set<string>} own */
+    const known = (given, own) => (given !== undefined ? new Set(given) : current ? own : new Set());
+    const base = this.snapshot();
+    const entry = {
+      generation: this.#generation,
+      snapshot: { ...base, trust: { contacts: known(read.follows, this.trust.contacts), seeds: this.trust.seeds } },
+      viewerState: {
+        blocks: current ? this.trust.blocks : new Set(),
+        mutes: known(read.mutes.pubkeys, this.trust.mutes),
+        mutedEvents: known(read.mutes.events, this.trust.mutedEvents),
+        overrides: current ? this.overrides.toMap() : new Map(),
+      },
+      /** @type {Map<string, any>} */
+      decisions: new Map(),
+    };
+    if (isObject) {
+      this.#viewerCaches.set(/** @type {object} */ (viewer), entry);
+    }
+    return entry;
+  }
+
+  /**
+   * Evaluate one target for the runtime's current viewer, through the cache.
+   * @param {GovernanceTarget} target
+   * @param {{ profile?: string, surface?: string }} [options]
    * @returns {GovernanceDecision}
    */
-  evaluate(target, { profile, surface } = {}) {
+  #evaluateTarget(target, { profile, surface } = {}) {
     const cacheKey = `${profile ?? ""}|${getTargetKey(target)}`;
     const cached = this.decisionCache.get(cacheKey);
     if (cached) {

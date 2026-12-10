@@ -80,6 +80,14 @@ export {
 } from "./policy.js";
 
 export {
+  ACTION_AXES,
+  DECISION_AXES,
+  axisForAction,
+  isDecisionAxis,
+  normalizeActionAxes,
+} from "./actions.js";
+
+export {
   createApplicationAdapter,
   evaluateObject,
   evaluateObjects,
@@ -129,6 +137,7 @@ export {
  * @typedef {import('./evidence.js').GovernanceEvidence} GovernanceEvidence
  * @typedef {import('./reasons.js').GovernanceReason} GovernanceReason
  * @typedef {import('./reasons.js').ReasonId} ReasonId
+ * @typedef {import('./actions.js').DecisionAxis} DecisionAxis
  * @typedef {import('./evaluator.js').GovernanceSnapshot} GovernanceSnapshot
  * @typedef {import('./evaluator.js').ViewerState} ViewerState
  * @typedef {import('./evaluator.js').ReportRecord} ReportRecord

@@ -167,6 +167,24 @@ provider.runtime.policies.setLocalPolicy(policy);</code></pre>
 </section>
 
 <section class="container narrow">
+  <h2>In JavaScript: one call</h2>
+  <p>
+    Ask about any item for any action. The item can be a signed Nostr event, a
+    target, or a key or link (npub, note1, naddr). The action picks which part
+    of the decision to read: <code>view</code> reads visibility; replies,
+    reactions, reposts and quotes read interaction; <code>buy</code>,
+    <code>zap</code> and <code>tip</code> read transaction.
+  </p>
+  <pre><code>const decision = provider.runtime.evaluate({ item: note, action: "reply", viewer });
+if (decision[decision.axis].effect !== "allow") disableReplyButton();</code></pre>
+  <p>
+    The decision keeps all four axes. <code>viewer</code> is optional; pass one
+    viewer object for a whole page so its decisions are reused. The older
+    <code>runtime.evaluate(target, { profile })</code> still works.
+  </p>
+</section>
+
+<section class="container narrow">
   <h2>Elements</h2>
   <p class="section-sub">Embed only what you need; each is independent.</p>
 

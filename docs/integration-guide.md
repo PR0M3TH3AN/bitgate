@@ -203,6 +203,48 @@ this is what BitGate does with it:
   to BitFeed unchanged. With a key it is `{ pubkey }`.
 - `readViewer(viewer)` (`@bitgate/runtime`) reads one without a runtime.
 
+### One entry point: `evaluate({ item, action, viewer })`
+
+```js
+const decision = runtime.evaluate({ item: note, action: "reply", viewer });
+if (decision[decision.axis].effect !== "allow") disableReplyButton();
+```
+
+- **`item`** is a signed Nostr event, a target (`{ type, … }`), or a hex key,
+  npub, note1 or naddr. An event is judged as its note, its author and, for
+  kinds 30000–39999 with a `d` tag, its address; the decisions are combined by
+  the ladder maximum per axis. Its signature is not checked here, so check it
+  before you show it, as you would anyway.
+- **`action`** (default `view`) picks the profile of the same name when the
+  policy has one, otherwise the default profile; `profile` names one outright.
+  It also says which axis to read, `decision.axis`:
+
+  | Action | Axis |
+  | --- | --- |
+  | `view` | visibility |
+  | `reply`, `react`, `repost`, `quote` | interaction |
+  | `buy`, `zap`, `tip` | transaction |
+  | anything else | visibility |
+
+  The map is `ACTION_AXES` in `@bitgate/core`, frozen. A profile can override
+  it per action with `actionAxes: { tip: "interaction" }`. The decision keeps
+  all four axes either way, and adds `action` and `axis`.
+- **`viewer`** is optional. Without it, the runtime's current viewer is used.
+  With a BitViewer object or a key, the decision is for that person and
+  changes nothing in the runtime: its `follows` and `mutes` count for the call
+  only, and blocks and overrides apply only when its key is the current
+  viewer's. A server or a feed can judge for many people with one runtime.
+- **Caching.** Decisions are cached per viewer object, by identity: reuse one
+  object for a page of items and the second pass costs almost nothing; a new
+  object starts fresh, and nothing is shared between objects. A key string is
+  computed fresh each call. Any change to lists, reports, policy or the
+  current viewer drops the cached decisions. `node scripts/evaluate-cost.mjs`
+  measures it.
+- **Two forms, told apart by shape.** An argument with `item` is this form; one
+  with `type` is `evaluate(target, { profile, surface })`, which works as
+  before. Anything else is a `TypeError` naming both. Existing callers need no
+  change.
+
 ## 6. Define your roles
 
 Roles are application-defined bundles over a fixed capability vocabulary:

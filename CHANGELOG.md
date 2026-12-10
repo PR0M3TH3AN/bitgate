@@ -7,6 +7,29 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added — one entry point: `evaluate({ item, action, viewer })`
+
+- **`runtime.evaluate({ item, action?, viewer?, profile? })`** (`@bitgate/runtime`)
+  decides about an item for an action. `item` is a signed Nostr event (its
+  note, its author and, for an addressable kind, its address, combined by the
+  ladder maximum), a target, or a hex key, npub, note1 or naddr. `action`
+  (default `view`) picks the profile of that name when the policy has one. The
+  decision keeps all four axes and adds `action` and `axis`.
+- **`ACTION_AXES`** (`@bitgate/core`, frozen): `view` → visibility; `reply`,
+  `react`, `repost`, `quote` → interaction; `buy`, `zap`, `tip` → transaction;
+  anything else → visibility. `axisForAction`, `DECISION_AXES`. A profile may
+  override it per action with `actionAxes`, checked when the policy is loaded.
+- **A viewer per call** (BitViewer v1 or a key) decides for that person and
+  changes nothing in the runtime; blocks and overrides apply only when it is
+  the current viewer.
+- **Cached per viewer object** (a `WeakMap` on the object passed): a feed that
+  reuses one object for a page reuses its decisions; a new object starts
+  fresh. Calls without a viewer are cached too. Any change to state drops
+  both. Measured with `scripts/evaluate-cost.mjs` (500 notes): see the PR.
+- The forms are told apart by shape: `item` is this one, `type` is
+  `evaluate(target, { profile })`, which works as before; anything else is a
+  `TypeError` naming both.
+
 ### Added — `setViewer` takes the shared viewer object (BitViewer v1)
 
 - **`runtime.setViewer(viewer)`** (`@bitgate/runtime`) takes the BitViewer v1
