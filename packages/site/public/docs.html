@@ -133,6 +133,11 @@ provider.runtime.setViewer({ pubkey, follows: followList, mutes: { pubkeys: mute
         and never reads <code>session</code>. The reference is
         <a href="https://github.com/PR0M3TH3AN/bitfeed/blob/main/docs/nostr.md">BitFeed's docs/nostr.md</a>.
       </p>
+      <p style="margin-top:10px">
+        A whole page with BitLogin, covering sign-in, a session restored on
+        reload, and sign-out, is in
+        <a href="https://github.com/PR0M3TH3AN/bitgate/tree/main/examples/bitlogin">examples/bitlogin</a>.
+      </p>
       <div class="callout">
         <strong>Await <code>ready</code>, don't listen for it.</strong> The
         <code>bitgate:ready</code> event fires during element upgrade, which for a

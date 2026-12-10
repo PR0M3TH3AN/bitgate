@@ -7,6 +7,17 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: a BitLogin + BitGate example
+
+- `examples/bitlogin`: a static page and a dependency-free `connect.js` that
+  keeps `<bitgate-provider>` in step with BitLogin's `<bitlogin-auth>`.
+  Sign-in and a session restored on reload make that person the viewer and
+  signer; sign-out leaves nobody, and a sign-out during a slow sign-in wins.
+  It signs through the element, not `window.nostr`. BitLogin's public API
+  only.
+- Tested against a real runtime, and in Chrome with a real
+  `<bitgate-provider>` (`check:browser`, `bitlogin.html`).
+
 ### Added: downloadable release files
 
 - `npm run build:release` packs each browser bundle with its map and
