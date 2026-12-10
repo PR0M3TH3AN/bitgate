@@ -670,10 +670,14 @@ refuses it, and the working policy stays:
 so that a later addition doesn't refuse the document for older readers.
 
 **What a policy is not.** It does not pin itself by hash, expire, or name
-other policies. The root's policy replaces the application's default
-(`createBitGate({ policy })`), and an application can pin its own over the
-root's with `runtime.policies.setLocalPolicy(policy)`. Precedence across
-several policies is not defined yet.
+other policies.
+
+**Layering.** A reader may hold more than one policy: one the application
+pins, the root's, and the application's default. For each profile, the first
+of those three that has it decides, and its profile is taken whole, never
+merged field by field (ADR 0001, "Across policies"). A root policy that
+leaves out a profile the application uses leaves the application's own in
+force. BitGate pins with `runtime.policies.setLocalPolicy(policy)`.
 
 ## Checking signatures on the headless path
 

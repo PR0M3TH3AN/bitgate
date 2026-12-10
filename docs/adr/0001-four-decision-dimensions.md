@@ -33,3 +33,38 @@ policy, and putting it in the engine is how the duplication started.
 
 `transaction` is absent rather than `allow` when no profile gate can reach it,
 so a consumer can distinguish "explicitly permitted" from "not governed here".
+
+## Across policies (2026-12-10)
+
+The ladder maximum combines the reasons inside one decision. Policies are
+combined differently, because they are choices about the same thing, not
+separate signals.
+
+A runtime holds up to three policies, in layers:
+
+1. **pinned:** one the application pins (`runtime.policies.setLocalPolicy`);
+2. **root:** the one the root publishes (`bitgate/1`);
+3. **default:** the application's own (`createBitGate({ policy })`).
+
+**Per profile, the first layer that has it decides, and its profile is taken
+whole.** Profiles are never merged field by field. An operator who writes a
+profile gets what they wrote, a gate they loosen included, and an application
+can still pin what it depends on. A layer that leaves a profile out leaves the
+next layer's in force.
+
+- The default profile's name, the policy id and the version are the top
+  layer's. An action that is neither a profile in any layer nor an action the
+  default profile knows (`ACTION_AXES`, its `actionAxes`) is decided by the
+  default profile, after one console warning that names it.
+- A profile named outright that no layer has is an error, as before.
+- Every decision says which layer its profile came from (`policyLayer`), as do
+  `explain` and `describe().policyLayers`. The snapshot fingerprint covers
+  every layer, so a change in any layer changes it.
+
+Rejected:
+- **The whole document, as before.** The operator's policy had to restate
+  every profile the application uses, or a surface fell back to another
+  profile or failed.
+- **The strictest effect per axis across policies.** The root could then only
+  tighten the application's default, never loosen it, and a mix of fields from
+  three documents is hard to explain.

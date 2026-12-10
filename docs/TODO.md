@@ -140,10 +140,11 @@ holds BitGate's side of them.
       example `feed`, `checkout`, `messaging`); the presets `social`,
       `commerce`, `admin-only` and `allowlist` ship.
 - [x] Keep app-specific policy configuration outside the core engine (ADR 0003).
-- [ ] Define policy precedence, composition, conflict resolution, and explicit
+- [x] Define policy precedence, composition, conflict resolution, and explicit
       override rules when multiple policies apply. Within one decision,
-      composition is the ladder maximum per axis (ADR 0001); across policies
-      it is not defined.
+      composition is the ladder maximum per axis; across policies, per
+      profile, the first of pinned, root and default that has it decides,
+      taken whole (ADR 0001, "Across policies"; the orchestrator, 2026-12-10).
 - [x] Make policy evaluation deterministic and testable for the same input,
       policy set, and evaluation time (`docs/checkpoints.md`, checkpoint 2;
       the conformance suite).
@@ -212,10 +213,9 @@ Standing rules for every change (not tasks):
 
 Open:
 
-- [ ] Add unit tests for canonical decision-axis independence, stable reason
+- [x] Add unit tests for canonical decision-axis independence, stable reason
       codes, legacy verdict mapping, policy precedence, and explainability.
-      Reason codes, axis composition, `explain` and legacy mapping have
-      tests; precedence across policies has none yet.
+      Precedence across policies: `packages/runtime/test/policy-layers.test.js`.
 - [ ] Add tests for signed policy verification, malformed policies, unknown
       schema versions, expired policies, and ambiguous evidence. Refused and
       malformed root policies are tested (`packages/runtime/test/runtime.test.js`);

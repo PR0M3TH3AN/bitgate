@@ -6,6 +6,7 @@
 
 import {
   NEUTRAL_POLICY,
+  ACTION_AXES,
   axisForAction,
   composeDecisions,
   evaluateTarget,
@@ -224,8 +225,9 @@ export class GovernanceRuntime extends Emitter {
    * @param {number} [options.maxMuteLists] - Ceiling on mute lists held
    * @param {boolean} [options.holdWhileUnread] - Hold what an unread operator
    *   list could hide (default true). Not knowing is not allowing.
-   * @param {Pick<Console, "info" | "error">} [options.logger] - Where the two
-   *   console messages about the operator's lists go (default `console`)
+   * @param {Pick<Console, "info" | "error"> & Partial<Pick<Console, "warn">>} [options.logger] -
+   *   Where BitGate's console messages go (default `console`): the two about
+   *   the operator's lists, and a warning for an action no profile names
    * @param {readonly number[]} [options.loadRetryDelays] - When a load fails,
    *   or finishes with an operator list unread, how long to wait before each
    *   quiet retry, in milliseconds; the last delay repeats.
@@ -622,14 +624,16 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * Log a console message once per runtime.
-   * @param {"info" | "error"} level
+   * Log a console message once per runtime. A logger with no `warn` gets
+   * warnings on `info`.
+   * @param {"info" | "warn" | "error"} level
    * @param {string} message
    */
   #logOnce(level, message) {
     if (this.#logged.has(message)) return;
     this.#logged.add(message);
-    this.logger?.[level]?.(message);
+    const logger = /** @type {any} */ (this.logger);
+    (typeof logger?.[level] === "function" ? logger[level] : logger?.info)?.call(logger, message);
   }
 
   /**
@@ -1605,7 +1609,7 @@ export class GovernanceRuntime extends Emitter {
         admin: snapshot.admin,
         reports: snapshot.reports,
         trustedMutes: snapshot.trustedMutes,
-        policy: { id: policy.id, version: policy.version },
+        policy: { id: policy.id, version: policy.version, layers: this.policies.layersKey },
       });
     }
     return this.cachedSnapshotFingerprint;
@@ -1672,7 +1676,7 @@ export class GovernanceRuntime extends Emitter {
    * @param {Object} [options] - For the target form only
    * @param {string} [options.profile]
    * @param {string} [options.surface]
-   * @returns {GovernanceDecision & { action?: string, axis?: import('@bitgate/core').DecisionAxis }}
+   * @returns {GovernanceDecision & { action?: string, axis?: import('@bitgate/core').DecisionAxis, policyLayer?: import('./stores.js').PolicyLayer }}
    * @throws {TypeError} When the argument is neither form
    */
   evaluate(request, options = {}) {
@@ -1703,7 +1707,18 @@ export class GovernanceRuntime extends Emitter {
     const profileName = /** @type {string | undefined} */ (
       profile ?? (Object.hasOwn(policy.profiles, action) ? action : undefined)
     );
-    const axis = axisForAction(action, resolveProfile(policy, { surface: action, policyProfile: profileName }));
+    const resolved = resolveProfile(policy, { surface: action, policyProfile: profileName });
+    if (profileName === undefined && !Object.hasOwn(ACTION_AXES, action) && !Object.hasOwn(resolved.actionAxes ?? {}, action)) {
+      // An action that is neither a profile in any layer nor an action the
+      // default profile knows: said once, so the fallback isn't silent.
+      this.#logOnce(
+        "warn",
+        `BitGate: no policy profile is named "${action}" in any layer (pinned, root or default), ` +
+          `so the default profile "${policy.defaultProfile}" decides it.`,
+      );
+    }
+    const axis = axisForAction(action, resolved);
+    const policyLayer = this.policies.layerOf(profileName ?? policy.defaultProfile);
     const targets = itemTargets(item);
 
     const key = `${profileName ?? ""}|${action}|${itemKey(targets)}`;
@@ -1717,7 +1732,7 @@ export class GovernanceRuntime extends Emitter {
         return kept;
       }
       const decisions = targets.map((target) => this.#evaluateTarget(target, { profile: profileName }));
-      const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis });
+      const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
       this.#remember(this.#requestCache.decisions, key, decision);
       return decision;
     }
@@ -1736,7 +1751,7 @@ export class GovernanceRuntime extends Emitter {
       snapshotFingerprint: this.snapshotFingerprint(),
     };
     const decisions = targets.map((target) => evaluateTarget(target, cache.snapshot, context, cache.viewerState));
-    const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis });
+    const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
     this.diagnostics.cacheMisses += 1;
     this.#remember(cache.decisions, key, decision);
     return decision;
@@ -1764,10 +1779,12 @@ export class GovernanceRuntime extends Emitter {
    * not reach the relays, so the lists behind the decision may be out of date.
    * `asOf` (unix seconds) is there when the operator's lists come from a saved
    * copy that no load has replaced this session: when that copy was saved.
+   * `policyLayer` says which policy layer the deciding profile came from:
+   * `"pinned"`, `"root"` or `"default"`.
    *
    * @param {any} decisionOrRequest
    * @param {{ action?: string, axis?: import('@bitgate/core').DecisionAxis, words?: import('@bitgate/core').ExplanationWords }} [options]
-   * @returns {import('@bitgate/core').Explanation & { stale: boolean, asOf?: number }}
+   * @returns {import('@bitgate/core').Explanation & { stale: boolean, asOf?: number, policyLayer?: import('./stores.js').PolicyLayer }}
    */
   explain(decisionOrRequest, options = {}) {
     const decision =
@@ -1779,10 +1796,12 @@ export class GovernanceRuntime extends Emitter {
       axis = axisForAction(options.action, this.policies.policy.profiles[decision.policyProfile]);
     }
     const asOf = this.listsAsOf;
+    const policyLayer = decision?.policyLayer;
     return Object.freeze({
       ...explain(decision, { ...options, axis }),
       stale: this.stale === true,
       ...(asOf === undefined ? {} : { asOf }),
+      ...(policyLayer === undefined ? {} : { policyLayer }),
     });
   }
 
@@ -1859,6 +1878,9 @@ export class GovernanceRuntime extends Emitter {
       },
       this.viewerState(),
     );
+
+    const layer = this.policies.layerOf(profile ?? this.policies.policy.defaultProfile);
+    if (layer) /** @type {any} */ (decision).policyLayer = layer;
 
     this.diagnostics.cacheMisses += 1;
     // Frozen because the cache hands out the same object to every caller; a
@@ -1997,6 +2019,7 @@ export class GovernanceRuntime extends Emitter {
       viewerPubkey: this.viewerPubkey,
       policyId: this.policies.policy.id,
       policyVersion: this.policies.policy.version,
+      policyLayers: this.policies.layers,
       rootFingerprint: this.admin.rootFingerprint,
       adminFingerprint: this.admin.fingerprint,
       trustFingerprint: this.trust.fingerprint,

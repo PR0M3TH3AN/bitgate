@@ -97,6 +97,23 @@ export const policy = createPolicyDefinition({
 });
 ```
 
+### Which policy decides
+
+A runtime can hold three policies: one you pin
+(`runtime.policies.setLocalPolicy`), the root's published one, and your
+default (`createBitGate({ policy })`). **Per profile, the first of those that
+has it decides, and that profile is taken whole.** A root policy that leaves
+out your `checkout` profile leaves yours in force; one that has its own
+`feed` replaces yours.
+
+- Each decision says where its profile came from: `decision.policyLayer` is
+  `"pinned"`, `"root"` or `"default"`, also in `explain()`, and
+  `describe().policyLayers` maps every profile to its layer.
+- An action that is neither a profile in any layer nor an action the default
+  profile knows (the built-in `view`, `reply`, `zap`… or its `actionAxes`) is
+  decided by the default profile, after one console warning naming it.
+- A profile you name outright (`profile: "x"`) that no layer has throws.
+
 ### Profile options
 
 | Option | Effect |
@@ -379,6 +396,7 @@ appear.
 | `notes` | every other reason: counts below a threshold, a viewer's mute, a block that did not apply to a protected person |
 | `text` | one line in default English |
 | `stale` (runtime only) | the last load could not reach the relays, so the lists may be out of date |
+| `policyLayer` (runtime only) | which policy the deciding profile came from: `pinned`, `root` or `default` |
 | `asOf` (runtime only) | when the saved copy the operator's lists come from was saved (unix seconds); absent once a load has replaced it |
 
 Each reason in a decision now carries `effects`, the effects it asked for per

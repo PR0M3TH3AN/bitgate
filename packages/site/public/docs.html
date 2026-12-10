@@ -162,6 +162,11 @@ const policy = createPolicyDefinition({
 });
 
 provider.runtime.policies.setLocalPolicy(policy);</code></pre>
+      <p>
+        A pinned policy only replaces the profiles it has. For each profile,
+        BitGate uses the first of your pinned policy, the operator's published
+        one, and your default that has it, and takes that profile whole.
+      </p>
     </li>
   </ol>
 </section>
