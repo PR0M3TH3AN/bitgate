@@ -1,6 +1,7 @@
 # Checkpoints
 
-Scope note: this repository is the SDK. Migration-plan Phases 6–11 (BitVid
+Scope note: this repository is the SDK. Phases 6–11 of
+[the original plan](history/extraction-plan.md) (BitVid
 shadow mode, cutovers, and duplicate removal) modify the consumer repositories
 and are tracked there, not here.
 
@@ -9,7 +10,8 @@ and are tracked there, not here.
 Delivered: npm workspaces monorepo, Node 22 + ESM, Vitest, JSDoc typecheck,
 GitHub Actions CI, reference import guard, provenance docs.
 
-Later additions: GPL-3.0-or-later `LICENSE`, `CHANGELOG.md`, architecture
+Later additions: a `LICENSE` (GPL-3.0-or-later then, MIT since; see
+`docs/license-and-provenance.md`), `CHANGELOG.md`, architecture
 decision records under `docs/adr/`, and a working per-package type build. The
 `types` fields previously pointed at paths the build never produced, so
 consumers received no declarations; declarations now emit into each package.
