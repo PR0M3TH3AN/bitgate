@@ -42,6 +42,13 @@ public API changes with it.
 - `admin.setContributions(list)` counts as every list read.
   `createBitGate({ holdWhileUnread: false })` turns holding off.
 - Reports and mutes hold nothing: counts start at zero.
+- **BitFeed's input names.** The pure `resolveListsRead(events, { signer,
+  namespace, now, isVerified, relaysAnswered, knownEmpty })` and
+  `knownEmptyNotices(read)` in `@bitgate/nostr` take the facts BitFeed's
+  `resolveAccess` takes, under the same names. `knownEmpty` holds
+  `"<signer-hex>:<d>"` pairs. A real copy replaces one, and a copy dated ahead
+  holds even over one. The runtime counts EOSE itself and keeps its pairs
+  (`runtime.knownEmpty`) in its saved copy.
 
 ### Added — `explain`: why a decision came out as it did
 

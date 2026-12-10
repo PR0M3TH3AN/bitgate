@@ -208,9 +208,36 @@ describe("what read means", () => {
     const first = makeRuntime({ answers: 2, storage }).runtime;
     await first.loadAdministrativeState();
 
-    const next = makeRuntime({ answers: 0, storage }).runtime;
+    const { runtime: next, logger } = makeRuntime({ answers: 0, storage });
     await next.hydrate();
     expect(next.evaluate({ item: STRANGER }).visibility.effect).toBe("allow");
+
+    // With no relay answering, the saved answer still stands, and still says so.
+    await next.loadAdministrativeState();
+    expect(next.listsState).toBe("read");
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining("No block list published for"));
+  });
+
+  it("keeps knownEmpty as BitFeed names it, and a real copy replaces it", async () => {
+    const storage = createMemoryStorage();
+    const first = makeRuntime({ answers: 2, storage }).runtime;
+    await first.loadAdministrativeState();
+    expect(first.knownEmpty).toContain(`${ROOT}:app:governance:user-deny:v1`);
+
+    const next = makeRuntime({ events: [list("user-deny", [{ type: "user", pubkey: STRANGER }])], answers: 0, storage }).runtime;
+    await next.loadAdministrativeState();
+    expect(next.knownEmpty).not.toContain(`${ROOT}:app:governance:user-deny:v1`);
+    expect(next.evaluate({ item: STRANGER }).visibility.effect).toBe("hide");
+    expect(held(next.evaluate({ item: STRANGER }))).toBeUndefined();
+  });
+
+  it("holds on a copy dated ahead, even over a saved known-empty answer", async () => {
+    const storage = createMemoryStorage();
+    await makeRuntime({ answers: 2, storage }).runtime.loadAdministrativeState();
+
+    const next = makeRuntime({ events: [list("user-deny", [], { createdAt: NOW + 3_600 })], answers: 2, storage }).runtime;
+    await next.loadAdministrativeState();
+    expect(held(next.evaluate({ item: STRANGER }))).toBeTruthy();
   });
 
   it("reads nothing from a saved copy that never recorded what was read", async () => {

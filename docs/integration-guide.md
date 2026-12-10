@@ -201,6 +201,34 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   as every list read. `holdWhileUnread: false` on `createBitGate` turns holding
   off.
 
+**The same facts BitFeed takes.** Where the runtime fetches the lists itself,
+it counts the relays that sent EOSE and keeps what it found known empty
+(`runtime.knownEmpty`, saved with its copy). An application that fetches the
+lists itself passes the same two facts, under the same names as BitFeed's
+`resolveAccess`, to the pure `resolveListsRead` in `@bitgate/nostr`:
+
+```js
+import { resolveListsRead, knownEmptyNotices } from "@bitgate/nostr";
+
+const read = resolveListsRead(events, {
+  signer: operatorHex,
+  namespace: "bitportal",
+  now: Math.floor(Date.now() / 1000),
+  isVerified,                 // required; () => true only if you checked them
+  relaysAnswered: 3,          // how many relays sent EOSE for the lists request
+  knownEmpty: savedPairs,     // "<signer-hex>:<d>" pairs from earlier reads
+});
+read.unread;                  // Set of list kinds not read: what holds
+save(read.knownEmpty);        // the pairs to pass back next time
+for (const line of knownEmptyNotices(read)) console.info(line);
+```
+
+- Each row's `status` is BitFeed's: `ok`, `empty`, `known_empty`, `not_found`
+  or `unreadable`, plus `futureDated`.
+- A real copy replaces a saved pair. A copy dated ahead holds, even over a
+  saved pair.
+- `knownEmptyNotices` returns the console lines and logs nothing itself.
+
 ## 5. Wire the pipeline
 
 ```js

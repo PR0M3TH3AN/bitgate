@@ -13,7 +13,7 @@ import {
   reduceAdminState,
   serializeAdminState,
 } from "@bitgate/core";
-import { selectReplaceable, toMuteRecords } from "@bitgate/nostr";
+import { LIST_KINDS, selectReplaceable, toMuteRecords } from "@bitgate/nostr";
 
 import { Emitter } from "./emitter.js";
 
@@ -24,19 +24,6 @@ import { Emitter } from "./emitter.js";
  * @typedef {import('@bitgate/core').AdminState} AdminState
  * @typedef {import('@bitgate/nostr').NostrEvent} NostrEvent
  */
-
-/**
- * The operator's lists that can hold a target while unread: the three deny
- * lists, and the three allow lists (which hold only in allowlist mode).
- */
-export const LIST_KINDS = Object.freeze([
-  "user-deny",
-  "event-deny",
-  "address-deny",
-  "user-allow",
-  "event-allow",
-  "address-allow",
-]);
 
 /**
  * Roles, capabilities, contributions, and the effective merged admin state.
@@ -78,6 +65,19 @@ export class GovernanceAdminStore extends Emitter {
         this.listsRead.set(kind, how);
         changed = true;
       }
+    }
+    if (changed) this.#recompute();
+  }
+
+  /**
+   * Mark operator lists unread again: a copy that can't be read, or one dated
+   * ahead, turned up.
+   * @param {Iterable<string>} kinds
+   */
+  markListsUnread(kinds) {
+    let changed = false;
+    for (const kind of kinds) {
+      changed = this.listsRead.delete(kind) || changed;
     }
     if (changed) this.#recompute();
   }

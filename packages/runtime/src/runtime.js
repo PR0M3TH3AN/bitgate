@@ -23,7 +23,6 @@ import {
   CANONICAL_KIND,
   CONTACT_LIST_KIND,
   LEGACY_KIND,
-  LEGACY_IDENTIFIERS as LEGACY_LIST_KINDS,
   MUTE_LIST_KIND,
   RELAY_LIST_KIND,
   REPORT_KIND,
@@ -37,8 +36,11 @@ import {
   decodeRelayList,
   decodeReport,
   decodeRoles,
-  encodeNpub,
+  canonicalIdentifier,
   eventFields,
+  knownEmptyNotices,
+  LIST_MAX_FUTURE_SECONDS,
+  resolveListsRead,
   groupAuthorsByWriteRelay,
   labelsToContributions,
   selectReplaceable,
@@ -73,40 +75,6 @@ const LEGACY_IDENTIFIERS = [
   "bitvid:admin:community-sources",
 ];
 
-/** A copy dated more than this far ahead of the clock is not taken as read. */
-const DATED_AHEAD_SECONDS = 600;
-
-/**
- * @param {{ created_at?: number }} event
- * @param {number} now - unix seconds; 0 means no clock, so nothing is ahead
- */
-function isDatedAhead(event, now) {
-  return now > 0 && Number(event?.created_at) > now + DATED_AHEAD_SECONDS;
-}
-
-/**
- * Which operator list an event claims to be a copy of, read from its kind and
- * `d` alone: a copy that fails to verify or decode still names its list.
- * @param {any} event
- * @param {string} namespace
- * @returns {string | undefined}
- */
-function listKindOf(event, namespace) {
-  const d = Array.isArray(event?.tags) ? event.tags.find((tag) => tag?.[0] === "d")?.[1] : undefined;
-  if (typeof d !== "string") return undefined;
-  if (event.kind === CANONICAL_KIND) {
-    const prefix = `${namespace}:governance:`;
-    if (!d.startsWith(prefix) || !d.endsWith(":v1")) return undefined;
-    const scope = d.slice(prefix.length, -3);
-    return LIST_KINDS.includes(scope) ? scope : undefined;
-  }
-  if (event.kind === LEGACY_KIND) {
-    const kind = /** @type {Record<string, string>} */ (LEGACY_LIST_KINDS)[d];
-    return kind && LIST_KINDS.includes(kind) ? kind : undefined;
-  }
-  return undefined;
-}
-
 /** Maximum administrative events accepted from one query. */
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
@@ -114,7 +82,6 @@ import { readViewer } from "./viewer.js";
 import { itemKey, itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
-  LIST_KINDS,
   OverrideStore,
   PolicyStore,
   ReportStore,
@@ -577,7 +544,8 @@ export class GovernanceRuntime extends Emitter {
    * @param {string} kind
    */
   #markRootListRead(event, kind) {
-    if (this.#isRootAuthored(event) && !isDatedAhead(event, this.now())) {
+    const now = this.now();
+    if (this.#isRootAuthored(event) && !(now > 0 && Number(event.created_at) > now + LIST_MAX_FUTURE_SECONDS)) {
       this.admin.markListsRead([kind], "read");
     }
   }
@@ -913,31 +881,41 @@ export class GovernanceRuntime extends Emitter {
       throw error;
     }
 
-    const effective = Array.from(selectReplaceable(await this.#verified(events)).values());
+    const verified = await this.#verified(events);
+    const effective = Array.from(selectReplaceable(verified).values());
     for (const event of effective) {
       this.ingestEvent(event, { verified: true });
     }
 
-    // Known empty: two or more relays answered with an end of results and
-    // none had a copy of the root's list. A copy that is there but unreadable,
-    // or dated ahead, keeps the list unread; so does a single answer.
+    // Which of the root's lists are read, from this response, the relays that
+    // answered (relaysAnswered) and what earlier reads found known empty
+    // (knownEmpty). The same inputs BitFeed's resolveAccess takes.
     const root = this.configuredRoot || this.admin.authority.root;
-    if (root && ingestAllowed && answered.size >= 2) {
-      const present = new Set();
-      for (const event of events) {
-        if (normalizePubkey(event?.pubkey ?? "") !== root) continue;
-        const kind = listKindOf(event, this.namespace);
-        if (kind) present.add(kind);
-      }
-      const empty = LIST_KINDS.filter((kind) => !present.has(kind) && !this.admin.listsRead.has(kind));
-      if (empty.length) {
-        this.admin.markListsRead(empty, "known-empty");
-        if (empty.some((kind) => kind.endsWith("-deny"))) {
-          this.#logOnce(
-            "info",
-            `No block list published for ${encodeNpub(root)}; showing everyone. Publish one with \`bitgate lists new\`.`,
-          );
+    if (root && ingestAllowed) {
+      const checked = new Set(verified.map((event) => JSON.stringify(eventFields(event))));
+      const clock = this.now();
+      const read = resolveListsRead(events, {
+        signer: root,
+        namespace: this.namespace,
+        now: clock > 0 ? clock : Number.POSITIVE_INFINITY,
+        relaysAnswered: answered.size,
+        knownEmpty: this.knownEmpty,
+        isVerified: (event) => !this.verifySignature || checked.has(JSON.stringify(eventFields(event))),
+      });
+      for (const row of read.lists) {
+        if (row.futureDated.length || row.status === "unreadable") {
+          // A copy that can't be read, or one dated ahead, holds the list,
+          // even over a saved known-empty answer.
+          this.admin.markListsUnread([row.list]);
+        } else if (row.status === "known_empty") {
+          this.admin.markListsRead([row.list], "known-empty");
+        } else if (row.status === "ok" || row.status === "empty") {
+          this.admin.markListsRead([row.list], "read");
         }
+        // not_found: no news. A list read earlier (a saved copy) stays read.
+      }
+      for (const line of knownEmptyNotices(read)) {
+        this.#logOnce("info", line);
       }
     }
 
@@ -950,6 +928,21 @@ export class GovernanceRuntime extends Emitter {
     }
 
     return effective.length;
+  }
+
+  /**
+   * The root's lists found known empty (two or more relays answered and none
+   * had a copy), as BitFeed names them: `"<signer-hex>:<d>"`, sorted. Kept in
+   * the saved copy, so the next load starts from them.
+   * @returns {string[]}
+   */
+  get knownEmpty() {
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (!root) return [];
+    return [...this.admin.listsRead.entries()]
+      .filter(([, how]) => how === "known-empty")
+      .map(([kind]) => `${root}:${canonicalIdentifier(this.namespace, kind)}`)
+      .sort();
   }
 
   /** Set listsState after a load finished or failed, and say so if it moved. */

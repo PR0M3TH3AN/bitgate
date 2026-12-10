@@ -105,6 +105,8 @@ export { ROLE_SET_KIND, resolveAuthorityRoster } from "./roster.js";
  * @typedef {import('./reports.js').DecodedReport} DecodedReport
  * @typedef {import('./mutes.js').DecodedMuteList} DecodedMuteList
  * @typedef {import('./relayList.js').RelayList} RelayList
+ * @typedef {import('./listsRead.js').ListsRead} ListsRead
+ * @typedef {import('./listsRead.js').ListReadRow} ListReadRow
  * @typedef {import('./contacts.js').ContactList} ContactList
  * @typedef {import('./labels.js').Label} Label
  * @typedef {import('./labels.js').LabelMapping} LabelMapping
@@ -180,3 +182,12 @@ export {
   planNewList,
   readListEntries,
 } from "./listChange.js";
+
+export {
+  DENY_LIST_KINDS,
+  LIST_KINDS,
+  isListRead,
+  knownEmptyNotices,
+  listKindOf,
+  resolveListsRead,
+} from "./listsRead.js";
