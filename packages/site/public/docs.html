@@ -207,6 +207,15 @@ replyButton.title = why.text;
     says so once and everyone is shown. To have no one blocked, publish your
     lists empty with <code>bitgate lists new</code>.
   </p>
+  <h3>Coming from BitVid</h3>
+  <pre><code>import { fromBitvidModeration, toBitvidModeration } from "@bitgate/bitvid-compat";
+const { decision, rest } = fromBitvidModeration(video.moderation);
+toBitvidModeration(decision, { rest }); // the same object back</code></pre>
+  <p>
+    BitVid's moderation verdict reads as a canonical decision and comes back
+    unchanged, and any decision can be shown with BitVid's fields. The
+    field-by-field table is in <code>docs/legacy-mapping.md</code>.
+  </p>
 </section>
 
 <section class="container narrow">

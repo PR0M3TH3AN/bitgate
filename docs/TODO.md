@@ -73,9 +73,11 @@ holds BitGate's side of them.
       `trusted-report`, `MALWARE_SIGNAL` and `SPAM_SIGNAL` → `trusted-report`
       or `trusted-report-threshold` with the category, and `POLICY_BLOCK` →
       `admin-user-deny`, `admin-event-deny` or `admin-address-deny`.
-- [ ] Define how any legacy adapter verdicts map onto the canonical four-axis
-      decision without losing information. `@bitgate/bitvid-compat` holds
-      BitVid's profile but no verdict mapping.
+- [x] Define how any legacy adapter verdicts map onto the canonical four-axis
+      decision without losing information: `fromBitvidModeration` and
+      `toBitvidModeration` in `@bitgate/bitvid-compat`. BitVid's verdict makes
+      the round trip unchanged, and `docs/legacy-mapping.md` has the table
+      (2026-12-09).
 - [x] Define deterministic behavior when an axis is not applicable to an
       action: `transaction` is absent, not `allow`, when no profile gate can
       reach it (ADR 0001).
@@ -207,8 +209,8 @@ Open:
 
 - [ ] Add unit tests for canonical decision-axis independence, stable reason
       codes, legacy verdict mapping, policy precedence, and explainability.
-      Reason codes, axis composition and `explain` have tests; legacy mapping
-      and precedence across policies have none yet.
+      Reason codes, axis composition, `explain` and legacy mapping have
+      tests; precedence across policies has none yet.
 - [ ] Add tests for signed policy verification, malformed policies, unknown
       schema versions, expired policies, and ambiguous evidence. Refused and
       malformed root policies are tested (`packages/runtime/test/runtime.test.js`);

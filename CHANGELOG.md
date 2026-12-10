@@ -7,6 +7,22 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: BitVid's verdict ↔ the canonical decision
+
+- **`fromBitvidModeration(moderation)`** in `@bitgate/bitvid-compat` reads
+  BitVid's `video.moderation` as a canonical decision and returns
+  `{ decision, rest }`. Nothing is lost: `toBitvidModeration(decision,
+  { rest })` gives back the same object. `rest` keeps only what no decision has
+  a place for (`BITVID_UNMAPPED_FIELDS`: display names, report times, the raw
+  summary, when "show anyway" was chosen). BitVid's `original` state, from
+  before "show anyway", is rebuilt from the effects each reason asked for.
+- **`toBitvidModeration(decision)`** shows any decision with BitVid's fields.
+  BitVid can't tell `deny` from `hide`, an interaction deny from blocking
+  autoplay, or show a transaction. Causes it has no name for (an operator's
+  block, for one) show as `hidden`, with the canonical reason id as the hide
+  reason. It never shows a decision less strictly than it is.
+- `docs/legacy-mapping.md` has the field-by-field table.
+
 ### Changed: held while the operator's lists are unread (on by default)
 
 - **Not knowing is not allowing.** While an operator list that could hide
