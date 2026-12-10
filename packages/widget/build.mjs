@@ -26,7 +26,8 @@ const INFO = bundleInfo();
 
 /** @type {import("esbuild").BuildOptions} */
 const options = {
-  entryPoints: [join(HERE, "src", "index.js")],
+  // browser.js: index.js's exports, and every element defined as it loads.
+  entryPoints: [join(HERE, "src", "browser.js")],
   outfile: join(HERE, "dist", "bitgate.js"),
   bundle: true,
   format: "esm",

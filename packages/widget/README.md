@@ -197,6 +197,12 @@ bitgate-veil::part(veil) { border: 1px solid red; }
 
 ## Environment
 
+**The built `bitgate.js` defines every element as it loads,** so a page needs
+only the script tag and the markup. The npm import (`@bitgate/widget`) defines
+nothing until you call `defineBitGateElements()`, so importing it has no side
+effects.
+
 `defineBitGateElements()` is safe to call repeatedly and safe to import in
 Node — registration is a no-op without a DOM, so a server-rendering host can
-import the helpers without guarding.
+import the helpers without guarding. A name already defined, by an earlier call
+or by your own page first, is left as it is.
