@@ -185,7 +185,8 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   way.
 - **What a visitor sees** in `<bitgate-veil>`: no blank space, one line,
   *"Waiting for the operator's block list"*, and after the time limit,
-  *"Couldn't reach the operator's block list"* with a Retry button.
+  *"Couldn't reach the operator's block list"* with a Retry button. BitGate
+  also keeps trying by itself, and the item shows once the lists are read.
   `veil.heldText` replaces the wording (`DEFAULT_HELD_TEXT`).
 - **Payment** is closed while unread. A profile opens it with
   `unreadLists: { visibility: "hide", interaction: "deny" }`.
@@ -198,15 +199,17 @@ not blocked; the reason is `lists-unread`, and it lifts once the list is read.
   it this session. A known-empty answer is saved too, so the next load is
   instant. A copy saved before this release records nothing as read, so it
   waits for one load.
-- **Tried again quietly:** when a load fails while the lists come from a saved
-  copy, the runtime loads again in the background at 5 s, 30 s and 2 min, then
-  every 5 min, until relays answer. A failed retry throws nothing; it emits
+- **Tried again quietly:** when a load fails, or finishes with a list still
+  unread because too few relays answered, the runtime loads again in the
+  background at 5 s, 30 s and 2 min, then every 5 min, until every list is
+  read. A first visit while relays are down recovers by itself: the veil's
+  "Couldn't reach…" goes once a retry reads the lists, and its Retry button is
+  the visitor's way to try at once. A failed retry throws nothing; it emits
   `stale` like any failed load, and each retry emits `load-retried` with
   `{ attempt, ok }`. A load the application starts takes the place of the
   pending retry, and `destroy()` stops it. `loadRetryDelays` on
   `createBitGate` sets the delays in milliseconds (the last one repeats), and
-  `[]` turns retrying off. With no saved copy, nothing retries by itself: the
-  veil's Retry button, or the application, loads again.
+  `[]` turns retrying off.
 - **No signature check:** administrative lists can't be read without
   `verifySignature` (or `trustUnsignedEvents: true`, for local tests only), so
   everything waits. The console names the missing setting.

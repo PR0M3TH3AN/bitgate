@@ -14,8 +14,11 @@ public API changes with it.
   back were saved: `{ lists, viewer }`, unix seconds or `null`.
 - **`explain().asOf`** says when the saved copy the operator's lists come from
   was saved, while no load has replaced it this session.
-- **A failed load is retried quietly** while the lists come from a saved copy:
-  at 5 s, 30 s and 2 min, then every 5 min, until relays answer. Each retry
+- **A failed load is retried quietly,** and so is one that finished with a
+  list unread because too few relays answered, with or without a saved copy:
+  at 5 s, 30 s and 2 min, then every 5 min, until every list is read. A first
+  visit while relays are down recovers by itself; the veil's Retry button
+  still tries at once. Each retry
   emits `load-retried` (`{ attempt, ok }`). A load the application starts
   replaces the pending retry, `destroy()` stops it, and `loadRetryDelays`
   sets the delays (`[]` for none).

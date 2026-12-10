@@ -226,9 +226,9 @@ export class GovernanceRuntime extends Emitter {
    *   list could hide (default true). Not knowing is not allowing.
    * @param {Pick<Console, "info" | "error">} [options.logger] - Where the two
    *   console messages about the operator's lists go (default `console`)
-   * @param {readonly number[]} [options.loadRetryDelays] - When a load fails
-   *   while the operator's lists come from a saved copy, how long to wait
-   *   before each quiet retry, in milliseconds; the last delay repeats.
+   * @param {readonly number[]} [options.loadRetryDelays] - When a load fails,
+   *   or finishes with an operator list unread, how long to wait before each
+   *   quiet retry, in milliseconds; the last delay repeats.
    *   Default `[5000, 30000, 120000, 300000]`; `[]` turns retrying off.
    */
   constructor({
@@ -1046,8 +1046,14 @@ export class GovernanceRuntime extends Emitter {
     this.stale = false;
     this.lastLoadedAt = this.now();
     this.#savedCopies.listsInUse = null;
-    this.#loadRetry.attempt = 0;
     this.#settleListsState();
+    // Relays that timed out finish a load without an error but with lists
+    // unread: that is retried too, until every list is read.
+    if (this.listsState === "unreachable") {
+      this.#scheduleLoadRetry({ authors, persistAfter });
+    } else {
+      this.#loadRetry.attempt = 0;
+    }
 
     if (persistAfter) {
       await this.persist();
@@ -1057,16 +1063,17 @@ export class GovernanceRuntime extends Emitter {
   }
 
   /**
-   * After a failed load, while the operator's lists come from a saved copy,
-   * try again quietly: at each of `loadRetryDelays` in turn, then every last
-   * one, until a load succeeds, the application loads itself, or destroy().
-   * A failed retry throws nothing; it emits `stale` like any failed load.
+   * After a load that failed, or that finished with an operator list still
+   * unread (`listsState` "unreachable"), try again quietly: at each of
+   * `loadRetryDelays` in turn, then every last one, until a load reads every
+   * list, the application loads itself, or destroy(). A failed retry throws
+   * nothing; it emits `stale` like any failed load.
    *
    * @param {{ authors?: string[], persistAfter?: boolean }} options
    */
   #scheduleLoadRetry(options) {
     const delays = this.loadRetryDelays;
-    if (this.destroyed || !delays.length || this.#savedCopies.listsInUse === null) {
+    if (this.destroyed || !delays.length) {
       return;
     }
     const delay = delays[Math.min(this.#loadRetry.attempt, delays.length - 1)];
