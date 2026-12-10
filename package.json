@@ -14,6 +14,7 @@
     "lint": "npm run check:references && npm run check:types",
     "check:references": "node scripts/verify-no-reference-imports.mjs",
     "check:consumer": "node scripts/check-consumer.mjs",
+    "check:browser": "node scripts/check-browser.mjs",
     "check:types": "tsc -p tsconfig.check.json --noEmit && tsc -p packages/widget/tsconfig.check.json --noEmit && node scripts/check-types-read-sources.mjs",
     "build:widget": "node packages/widget/build.mjs",
     "build:standalone": "node packages/standalone/build.mjs",
@@ -31,9 +32,10 @@
   ],
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "happy-dom": "^20.11.2",
+    "playwright-core": "^1.65.2",
     "typescript": "^5.4.5",
-    "vitest": "^3.2.7",
-    "esbuild": "^0.28.2"
+    "vitest": "^3.2.7"
   }
 }

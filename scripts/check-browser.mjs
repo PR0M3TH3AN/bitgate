@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+/**
+ * Load both `bitgate.js` files into a real browser from plain HTML, with no
+ * bundler and no framework, the way a static site would.
+ *
+ * - `headless.html` imports the standalone engine (`packages/standalone`) and
+ *   decides with it: a block from the root, the decision, and `explain()`.
+ * - `widget.html` imports the drop-in elements (`packages/widget`) and drives
+ *   `<bitgate-veil>`: hidden and revealed with Show anyway, blurred, Show
+ *   anyway withheld with a reason line, and held while the lists are unread.
+ *
+ * Pages are served from 127.0.0.1 by a throwaway server; nothing reaches the
+ * network. Every check runs in the page and reports back; any uncaught page
+ * error fails the run.
+ *
+ * Needs `npm run build:widget` and `npm run build:standalone` first, and
+ * Chrome or Chromium: the installed Chrome by default
+ * (BITGATE_BROWSER=chromium uses Playwright's own Chromium, after
+ * `npx playwright-core install chromium`).
+ *
+ * Usage: node scripts/check-browser.mjs
+ */
+import { createServer } from "node:http";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright-core";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const BUNDLES = {
+  "bitgate.js": "packages/standalone/dist/bitgate.js",
+  "widget.js": "packages/widget/dist/bitgate.js",
+};
+
+const missing = Object.values(BUNDLES).filter((path) => !existsSync(join(ROOT, path)));
+if (missing.length) {
+  console.error(`Missing build output: ${missing.join(", ")}.\nRun npm run build:widget && npm run build:standalone first.`);
+  process.exit(1);
+}
+
+const site = mkdtempSync(join(tmpdir(), "bitgate-browser-"));
+for (const [name, path] of Object.entries(BUNDLES)) copyFileSync(join(ROOT, path), join(site, name));
+
+// Shared by both pages: a check list the page fills in and the runner reads.
+const HARNESS = `
+  window.checks = [];
+  const check = (name, ok, detail = "") => window.checks.push({ name, ok: Boolean(ok), detail: String(detail) });
+  const ROOT = "a1".repeat(32);
+  const BLOCKED = "d4".repeat(32);
+`;
+
+writeFileSync(
+  join(site, "headless.html"),
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>headless</title></head>
+<body>
+<script type="module">
+  ${HARNESS}
+  import * as bitgate from "./bitgate.js";
+  const { createAuthorityState, createPolicyDefinition, createSnapshot, evaluateTarget, explain, reduceAdminState } = bitgate;
+
+  const authority = createAuthorityState({ root: ROOT, actors: { [ROOT]: ["super_admin"] } });
+  const admin = reduceAdminState(
+    [{ actor: ROOT, kind: "user-deny", targets: [{ type: "user", pubkey: BLOCKED }], createdAt: 1 }],
+    authority,
+  );
+  const snapshot = createSnapshot({ authority, admin, trust: { contacts: new Set() }, reports: new Map(), trustedMutes: new Map() });
+  const policy = createPolicyDefinition({
+    id: "page",
+    version: "1",
+    profiles: { feed: { name: "feed", administrativeDeny: { visibility: "hide", interaction: "deny" }, reports: {}, mutes: {} } },
+  });
+  const context = { surface: "feed", policyProfile: "feed", policy, now: 2 };
+  const blocked = evaluateTarget({ type: "user", pubkey: BLOCKED }, snapshot, context);
+  const other = evaluateTarget({ type: "user", pubkey: "e5".repeat(32) }, snapshot, context);
+  check("the standalone file exports the engine", typeof evaluateTarget === "function", Object.keys(bitgate).length + " exports");
+  check("a root's block hides", blocked.visibility.effect === "hide", blocked.visibility.effect);
+  check("and denies interaction", blocked.interaction.effect === "deny", blocked.interaction.effect);
+  check("anyone else is shown", other.visibility.effect === "allow", other.visibility.effect);
+  const why = explain(blocked, { action: "view" });
+  check("explain() says why", /^Hidden because /.test(why.text), why.text);
+  window.done = true;
+</script>
+</body></html>`,
+);
+
+writeFileSync(
+  join(site, "widget.html"),
+  `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>widget</title></head>
+<body>
+<bitgate-veil id="hidden" profile="feed"><p class="content">hidden content</p></bitgate-veil>
+<bitgate-veil id="blurred" profile="detail"><p class="content">blurred content</p></bitgate-veil>
+<bitgate-veil id="sealed" profile="sealed"><p class="content">sealed content</p></bitgate-veil>
+<bitgate-veil id="held" profile="feed"><p class="content">held content</p></bitgate-veil>
+<script type="module">
+  ${HARNESS}
+  import { createBitGate, createMemoryTransport, createPolicyDefinition, defineBitGateElements } from "./widget.js";
+
+  defineBitGateElements();
+  for (const tag of ["bitgate-provider", "bitgate-veil", "bitgate-status", "bitgate-report"]) {
+    check(tag + " is defined", customElements.get(tag), tag);
+  }
+
+  const policy = createPolicyDefinition({
+    id: "page",
+    version: "1",
+    defaultProfile: "feed",
+    profiles: {
+      feed: { name: "feed", administrativeDeny: { visibility: "hide", interaction: "deny" }, reports: {}, mutes: {} },
+      detail: { name: "detail", administrativeDeny: { visibility: "restrict", interaction: "deny" }, reports: {}, mutes: {} },
+      sealed: { name: "sealed", administrativeDeny: { visibility: "hide", interaction: "deny" }, allowViewerOverride: false, reports: {}, mutes: {} },
+    },
+  });
+  const quiet = { info() {}, warn() {}, error() {} };
+
+  const runtime = createBitGate({
+    applicationId: "page", namespace: "page", root: ROOT, policy, holdWhileUnread: false,
+    transport: createMemoryTransport(), logger: quiet, loadRetryDelays: [],
+  });
+  runtime.admin.setRoles({ root: ROOT, actors: { [ROOT]: ["super_admin"] } });
+  runtime.admin.upsertContribution({ actor: ROOT, kind: "user-deny", targets: [{ type: "user", pubkey: BLOCKED }], createdAt: 1 });
+
+  const target = { type: "user", pubkey: BLOCKED };
+  const veil = (id) => document.getElementById(id);
+  const content = (id) => veil(id).querySelector(".content");
+  const shadowText = (id) => veil(id).shadowRoot.textContent.replace(/\\s+/g, " ").trim();
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+  for (const id of ["hidden", "blurred", "sealed"]) {
+    veil(id).runtime = runtime;
+    veil(id).target = target;
+  }
+  await frame();
+
+  // Hidden: the notice, Show anyway, and the content not laid out.
+  check("a hide says Content hidden", shadowText("hidden").includes("Content hidden"), shadowText("hidden"));
+  check("a hidden item isn't visible", !content("hidden").checkVisibility());
+  const button = veil("hidden").shadowRoot.querySelector("#reveal");
+  check("a hide offers Show anyway", button, button?.textContent);
+  let revealed = false;
+  veil("hidden").addEventListener("bitgate:revealed", () => { revealed = true; });
+  button?.click();
+  await frame();
+  check("Show anyway shows it", content("hidden").checkVisibility());
+  check("and fires bitgate:revealed", revealed);
+
+  // Blurred: laid out, with a blur filter.
+  const blurBox = veil("blurred").shadowRoot.querySelector('[part="content"]');
+  const filter = blurBox ? getComputedStyle(blurBox).filter : "";
+  check("a restrict blurs", /blur\\(/.test(filter), filter);
+  check("a blurred item is still laid out", content("blurred").checkVisibility());
+
+  // Overrides off: no Show anyway, and one line says why.
+  check("overrides off withholds Show anyway", !veil("sealed").shadowRoot.querySelector("#reveal"));
+  const reason = veil("sealed").shadowRoot.querySelector('[part="reason"]')?.textContent ?? "";
+  check("and still says why", /^Hidden because /.test(reason), reason);
+
+  // Held: the lists are never answered, so the veil waits and hides.
+  const silent = { list: () => new Promise(() => {}), subscribe: () => ({ close() {} }), publish: async () => {} };
+  const held = createBitGate({
+    applicationId: "page", namespace: "page", root: ROOT, policy,
+    transport: silent, logger: quiet, loadRetryDelays: [],
+  });
+  held.loadAdministrativeState().catch(() => {});
+  veil("held").runtime = held;
+  veil("held").target = target;
+  await frame();
+  const heldLine = veil("held").shadowRoot.querySelector('[part="held"]')?.textContent?.trim() ?? "";
+  check("unread lists hold the item", heldLine.startsWith("Waiting for the operator"), heldLine);
+  check("a held item isn't visible", !content("held").checkVisibility());
+
+  window.done = true;
+</script>
+</body></html>`,
+);
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".map": "application/json" };
+const server = createServer((request, response) => {
+  const path = normalize(decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname)).replace(/^\/+/, "");
+  const file = join(site, path);
+  if (!file.startsWith(site) || !existsSync(file)) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
+  response.end(readFileSync(file));
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undefined)));
+const address = server.address();
+const origin = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+
+const browser = await chromium.launch(process.env.BITGATE_BROWSER === "chromium" ? {} : { channel: "chrome" });
+let failed = 0;
+try {
+  for (const page of ["headless.html", "widget.html"]) {
+    const tab = await browser.newPage();
+    /** @type {string[]} */
+    const errors = [];
+    tab.on("pageerror", (error) => errors.push(error.message));
+    // Nothing on these pages should reach past the local server.
+    await tab.route((url) => !url.href.startsWith(origin), (route) => {
+      errors.push(`request left the page's origin: ${route.request().url()}`);
+      return route.abort();
+    });
+    await tab.goto(`${origin}/${page}`);
+    await tab.waitForFunction(() => /** @type {any} */ (window).done === true || null, null, { timeout: 15_000 }).catch(() => {
+      errors.push("the page never finished");
+    });
+    const checks = /** @type {{ name: string, ok: boolean, detail: string }[]} */ (
+      await tab.evaluate(() => /** @type {any} */ (window).checks ?? [])
+    );
+    console.log(page);
+    for (const { name, ok, detail } of checks) {
+      if (!ok) failed += 1;
+      console.log(`  ${ok ? "ok  " : "FAIL"} ${name}${detail && !ok ? ` (${detail})` : ""}`);
+    }
+    for (const error of errors) {
+      failed += 1;
+      console.log(`  FAIL ${error}`);
+    }
+    if (checks.length === 0) failed += 1;
+    await tab.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+  rmSync(site, { recursive: true, force: true });
+}
+
+if (failed) {
+  console.error(`browser: ${failed} failed`);
+  process.exit(1);
+}
+console.log(`browser: ok (${browser.version()})`);

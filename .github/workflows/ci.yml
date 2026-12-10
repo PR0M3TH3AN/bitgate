@@ -20,3 +20,5 @@ jobs:
       - run: npm run build:types
       - run: npm run build:standalone
       - run: npm run check:consumer
+      - run: npm run build:widget
+      - run: npm run check:browser

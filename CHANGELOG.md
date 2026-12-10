@@ -7,6 +7,20 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Added: a real-browser check of both `bitgate.js` files
+
+- `npm run check:browser` serves plain HTML pages from 127.0.0.1 and loads
+  them in headless Chrome, with no bundler and no network:
+  - the standalone engine decides a root's block and `explain()`s it;
+  - the drop-in elements register, and `<bitgate-veil>` hides (content not
+    laid out), reveals with Show anyway and fires `bitgate:revealed`, blurs a
+    restrict, withholds Show anyway with a reason line where overrides are
+    off, and holds while the lists are unread.
+  Any page error, or any request leaving the page's origin, fails it. CI runs
+  it. It adds `playwright-core` as a dev dependency (no browser download).
+- `docs/effects.md` named the veil's event `revealed`; it is
+  `bitgate:revealed`.
+
 ### Fixed: runtime's published types no longer need Node's typings
 
 - `createRelayTransport`'s `WebSocketImpl` option was typed `typeof WebSocket`,
