@@ -120,6 +120,19 @@ describe("add and remove", () => {
     expect(r.published).toHaveLength(0);
   });
 
+  it("warns when the list grows past what many relays accept, and still plans it", async () => {
+    const worlds = Array.from({ length: 900 }, (_, i) => `37300:${MAKER}:world-${i}`);
+    const big = await run(["lists", "add", "worlds-blocked", WORLD, "--operator", encodeNpub(OPERATOR)], { events: [blockedWorlds(worlds)] });
+    expect(big.code).toBe(0);
+    expect(big.out).toMatch(/warning: the list is now about \d+ KiB; many relays refuse events over 64 KiB/);
+    expect(big.out).toContain("after:  901 entries");
+    const json = JSON.parse((await run(["lists", "add", "worlds-blocked", WORLD, "--operator", encodeNpub(OPERATOR), "--json"], { events: [blockedWorlds(worlds)] })).out);
+    expect(json.sizeBytes).toBeGreaterThan(64 * 1024);
+
+    const small = await run(["lists", "add", "worlds-blocked", WORLD, "--operator", encodeNpub(OPERATOR)], { events: [blockedWorlds([])] });
+    expect(small.out).not.toContain("warning: the list is now");
+  });
+
   it("signs with the key file and sends to every relay with --yes", async () => {
     const current = blockedWorlds([]);
     const r = await run(["lists", "add", "worlds-blocked", WORLD, "--key-file", OPERATOR_KEY, "--yes"], { events: [current] });

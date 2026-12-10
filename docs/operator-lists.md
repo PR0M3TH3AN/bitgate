@@ -228,6 +228,14 @@ why" below.
 Exit codes: 0 means done, a dry run, or nothing to do; 1 means refused or
 failed; 2 means a usage error.
 
+### Long lists
+
+A list has no entry limit: readers take every entry. Relays do limit event
+size, and many refuse events over 64 KiB: about 890 people, or about 750
+worlds with short names.
+`add` warns when the list would grow past that, and `--json` gives its
+`sizeBytes`. The per-relay answers after `--yes` show which relays took it.
+
 ## What it refuses, and why
 
 It always reads the current list from the relays before writing. It refuses,

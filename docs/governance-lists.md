@@ -324,9 +324,20 @@ d = namespace ":governance:" scope ":v1"      ; namespace has no ":"
     wire;
   - `event-allow` and `address-allow` are new. An event or address passes an
     allowlist on its own entry or on its author's.
-- **No entry cap for application-wide lists,** unlike scoped lists. Refusing a
-  long moderator block list would unblock everyone on it. A cap here needs its
-  own decision.
+- **No entry cap for application-wide lists** (decided 2026-12-10), unlike
+  scoped lists. A reader reads every entry, however many.
+  - **Why not refuse a long list:** refusing a long block list would unblock
+    everyone on it.
+  - **Why not read only the first N:** which entries fall off would depend on
+    the order they were written, which is arbitrary.
+  - **Why scoped lists differ:** any world owner signs a scoped list, so a
+    reader evaluates lists from strangers and bounds their cost. Only the
+    deployment's root, and the roles it grants, can sign an application-wide
+    list that counts.
+  - **What does bound them:** relays. Many refuse events over 64 KiB, and
+    `bitgate lists add` warns when a list grows past that.
+  - Pinned by `tests/performance/large-operator-list.test.js`: a
+    20,000-entry block list is read in full, and every entry hides.
 
 ## Named lists
 
