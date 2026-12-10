@@ -1,0 +1,16 @@
+{
+  "name": "@bitgate/example-bitlogin",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "description": "Sign in with BitLogin, decide with BitGate: one static page and a dependency-free connect.js.",
+  "main": "connect.js",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@bitgate/core": "*",
+    "@bitgate/runtime": "*"
+  }
+}

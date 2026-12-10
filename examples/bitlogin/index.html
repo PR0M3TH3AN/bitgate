@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in with BitLogin, decide with BitGate</title>
+    <!--
+      BitLogin's password hashing compiles WebAssembly in its worker. If your
+      site sets a Content-Security-Policy, its script-src needs
+      'wasm-unsafe-eval' (BitLogin's README, "Required CSP allowance").
+    -->
+  </head>
+  <body>
+    <header>
+      <h1>Sign in with BitLogin, decide with BitGate</h1>
+      <!--
+        Keep <bitlogin-auth> in one fixed place for the page's whole life.
+        Removing or moving it ends the session (BitLogin's README,
+        "Integration gotcha"); hide it with the hidden attribute instead.
+      -->
+      <div id="bitlogin-mount">
+        <bitlogin-auth
+          vault-relays="wss://relay-one.example,wss://relay-two.example,wss://relay-three.example"
+          discovery-relays="wss://discovery-one.example,wss://discovery-two.example"
+        ></bitlogin-auth>
+      </div>
+      <p id="viewer">Deciding for: nobody signed in</p>
+    </header>
+
+    <main>
+      <!-- Your relays and your deployment's root key go here. -->
+      <bitgate-provider
+        relays="wss://relay-one.example,wss://relay-two.example"
+        root="<your-root-pubkey>"
+        policy="social"
+      >
+        <article>
+          <bitgate-veil profile="feed" target-user="<an-author-pubkey>">
+            <p>A post by that author. Signed in, BitGate weighs reports from the people you follow and applies your own mutes.</p>
+          </bitgate-veil>
+          <!-- Reporting needs a signer: signed in, the report is signed by you. -->
+          <bitgate-report target-user="<an-author-pubkey>"></bitgate-report>
+        </article>
+      </bitgate-provider>
+    </main>
+
+    <!-- Both libraries, copied onto your own origin. bitlogin.js defines
+         <bitlogin-auth> as it loads; BitGate's elements are defined below. -->
+    <script type="module" src="/vendor/bitlogin/bitlogin.js"></script>
+    <script type="module">
+      import { defineBitGateElements } from "/vendor/bitgate/bitgate.js";
+      import { connectBitLogin } from "./connect.js";
+
+      defineBitGateElements();
+
+      const viewerLine = document.getElementById("viewer");
+      connectBitLogin(document.querySelector("bitlogin-auth"), document.querySelector("bitgate-provider"), {
+        onViewer: (pubkey) => {
+          viewerLine.textContent = `Deciding for: ${pubkey ? pubkey.slice(0, 12) + "…" : "nobody signed in"}`;
+        },
+      });
+    </script>
+  </body>
+</html>

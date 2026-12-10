@@ -191,8 +191,9 @@ holds BitGate's side of them.
 ## Priority 6 — Documentation
 
 - [x] Add a vanilla HTML example (`examples/dropin.html`).
-- [ ] Add a BitLogin + BitGate example. The README has a snippet
-      (`provider.useSigner(window.nostr)`), not an example.
+- [x] Add a BitLogin + BitGate example: `examples/bitlogin` (a page and a
+      dependency-free `connect.js`; sign-in, restored session, sign-out),
+      tested against a real runtime and in Chrome (2026-12-10).
 - [x] Add a social feed example (`examples/feed-ranking.mjs`).
 - [x] Add a commerce example (`examples/commerce/`).
 - [x] Document the difference between hide, downrank, warn, interaction deny
