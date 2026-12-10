@@ -277,8 +277,10 @@ Each fix lands with before and after numbers in its PR.
 - [ ] Reducing the operator's lists again on every change
       (`reduceAdminState`) is now the largest part of a list change: about
       45–100 ms with 20,000 entries.
-- [ ] A cached decision holds about 1.4 KB, so the room's 200,000 decisions
-      hold about 270 MB while the viewer objects live.
+- [x] A cached decision held about 1.4 KB, so the room's 200,000 decisions
+      held about 270 MB while the viewer objects lived. Equal parts (the
+      axes, reasons, evidence) now share one frozen copy: 470 bytes each,
+      90 MB for the room, and about 6% less CPU (2026-12-10).
 - Measured and fine: a 20,000-entry list loads in about 50 ms and doesn't slow
   a decision; the per-viewer cache's memory levels off over a long session
   once old viewer objects are let go (0.2 MB above the start after 30

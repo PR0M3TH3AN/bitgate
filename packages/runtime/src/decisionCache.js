@@ -65,3 +65,74 @@ export class RequestDecisions {
     }
   }
 }
+
+/**
+ * Recursively freeze a decision so cached instances cannot be mutated.
+ * @template T
+ * @param {T} value
+ * @returns {T}
+ */
+export function deepFreeze(value) {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const entry of Object.values(value)) {
+      deepFreeze(entry);
+    }
+  }
+  return value;
+}
+
+/** The parts of a decision that are usually the same as many others' (see SharedParts). */
+const SHAREABLE = /** @type {const} */ (["ranking", "visibility", "interaction", "transaction", "reasons", "evidence"]);
+
+/**
+ * One frozen copy of each common decision part. Most decisions in a feed say
+ * the same thing on each axis ("allow", "normal") with empty evidence, and a
+ * fresh copy of those parts per decision was over half of what a cached
+ * decision holds. Equal parts (same JSON, same prototypes) share one object.
+ * A part over `maxLength` characters is left alone, being unlikely to repeat;
+ * past `maxParts` distinct parts, new ones are no longer kept.
+ */
+export class SharedParts {
+  constructor(maxParts = 4_096, maxLength = 512) {
+    this.maxParts = maxParts;
+    this.maxLength = maxLength;
+    /** @type {Map<string, object>} */
+    this.parts = new Map();
+  }
+
+  /**
+   * Freeze a decision, swapping each shareable part for its shared copy.
+   * @template {Record<string, any>} T
+   * @param {T} decision
+   * @returns {T}
+   */
+  freeze(decision) {
+    if (!Object.isFrozen(decision)) {
+      for (const field of SHAREABLE) {
+        const part = decision[field];
+        if (part && typeof part === "object" && !Object.isFrozen(part)) {
+          /** @type {Record<string, any>} */ (decision)[field] = this.#share(part);
+        }
+      }
+    }
+    return deepFreeze(decision);
+  }
+
+  /** @param {object} part */
+  #share(part) {
+    const json = JSON.stringify(part);
+    if (json.length > this.maxLength) return part;
+    // Category maps are null-prototype objects in some decisions and plain
+    // in others; a part is shared only with one of the same make.
+    let make = "";
+    for (const value of Object.values(part)) {
+      if (value && typeof value === "object" && !Array.isArray(value)) make += Object.getPrototypeOf(value) === null ? "0" : "1";
+    }
+    const key = `${make}${json}`;
+    const kept = this.parts.get(key);
+    if (kept) return kept;
+    if (this.parts.size < this.maxParts) this.parts.set(key, deepFreeze(part));
+    return part;
+  }
+}

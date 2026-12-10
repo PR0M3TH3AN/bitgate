@@ -81,7 +81,7 @@ const LEGACY_IDENTIFIERS = [
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
 import { readViewer } from "./viewer.js";
-import { RequestDecisions, requestKey } from "./decisionCache.js";
+import { RequestDecisions, SharedParts, requestKey } from "./decisionCache.js";
 import { itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
@@ -141,22 +141,6 @@ const MAX_KEPT_CHANGES = 1_000;
  * @typedef {{ generation: number, revision: number, current: boolean, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: RequestDecisions }} ViewerCache
  */
 
-/**
- * Recursively freeze a decision so cached instances cannot be mutated.
- * @template T
- * @param {T} value
- * @returns {T}
- */
-function deepFreeze(value) {
-  if (value && typeof value === "object" && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const entry of Object.values(value)) {
-      deepFreeze(entry);
-    }
-  }
-  return value;
-}
-
 /** @param {NostrEvent} event @returns {string} The d tag's value, or "" */
 const getDTag = (event) => (Array.isArray(event.tags) ? event.tags.find((tag) => Array.isArray(tag) && tag[0] === "d")?.[1] : undefined) ?? "";
 
@@ -179,6 +163,8 @@ export class GovernanceRuntime extends Emitter {
   #viewerKnows = { follows: false, mutes: false, mutedEvents: false };
   /** Bumped when any decision may change; a request cache from an older generation is dropped whole. */
   #generation = 0;
+  /** One frozen copy of each common decision part, shared by the decisions that say it. */
+  #parts = new SharedParts();
   /**
    * Bumped on every change that reaches a decision. A change that names its
    * targets (a report, a mute list, an override) goes in `#changes`, so a
@@ -1817,7 +1803,7 @@ export class GovernanceRuntime extends Emitter {
         return kept;
       }
       const decisions = targets.map((target) => this.#evaluateTarget(target, { profile: profileName }));
-      const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
+      const decision = this.#parts.freeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
       this.#requestCache.decisions.set(key, decision);
       return decision;
     }
@@ -1836,7 +1822,7 @@ export class GovernanceRuntime extends Emitter {
       snapshotFingerprint: this.snapshotFingerprint(),
     };
     const decisions = targets.map((target) => evaluateTarget(target, cache.snapshot, context, cache.viewerState));
-    const decision = deepFreeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
+    const decision = this.#parts.freeze({ ...(decisions.length === 1 ? decisions[0] : composeDecisions(decisions)), action, axis, policyLayer });
     this.diagnostics.cacheMisses += 1;
     cache.decisions.set(key, decision);
     return decision;
@@ -1987,7 +1973,7 @@ export class GovernanceRuntime extends Emitter {
     this.diagnostics.cacheMisses += 1;
     // Frozen because the cache hands out the same object to every caller; a
     // consumer mutating a decision would otherwise corrupt later reads.
-    this.decisionCache.set(cacheKey, deepFreeze(decision));
+    this.decisionCache.set(cacheKey, this.#parts.freeze(decision));
 
     if (this.decisionCache.size > this.maxCachedDecisions) {
       // Maps iterate in insertion order, so the first key is the least
