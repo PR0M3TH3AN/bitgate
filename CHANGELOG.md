@@ -7,6 +7,15 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Decided: application-wide lists have no entry cap
+
+- A reader reads every entry of an operator's or moderator's list, however
+  many: refusing a long block list would unblock everyone on it, and reading
+  only the first N would drop arbitrary entries. Pinned by
+  `tests/performance/large-operator-list.test.js` (20,000 entries, all read).
+- `bitgate lists add` warns when a list would grow past 64 KiB, the size many
+  relays refuse, and `--json` reports `sizeBytes`.
+
 ### Added: `bitgate policy show`, and how a policy is found
 
 - `bitgate policy show --operator <npub> [--namespace …]` reads a named
