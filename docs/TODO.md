@@ -261,10 +261,11 @@ Each fix lands with before and after numbers in its PR.
       caches now drop only the decisions that read the named targets: 200
       recomputed (2026-12-10).
 - [ ] Every change re-fingerprints the whole snapshot, the operator's lists
-      included: about 90 ms with 20,000 entries, paid on the first decision
-      after any report.
+      included: about 90–200 ms with 20,000 entries, paid on the first
+      decision after any report.
 - [ ] A change to the operator's lists recomputes every decision for every
-      viewer (4,200 of 200,000 changed when one author was added).
+      viewer (200 of 200,000 changed when one author was added to a
+      20,000-entry list), and re-fingerprints the list (about 200 ms).
 - [ ] A cached decision holds about 1.4 KB, so the room's 200,000 decisions
       hold about 270 MB while the viewer objects live.
 - Measured and fine: a 20,000-entry list loads in about 50 ms and doesn't slow

@@ -88,13 +88,14 @@ function makeRuntime(listSize) {
   for (let i = 0; i < ITEMS; i += 50) blocked.push({ type: "user", pubkey: authors[i] });
   for (let i = 0; blocked.length < listSize; i += 1) blocked.push({ type: "user", pubkey: hex(i, 13) });
   const t = performance.now();
-  runtime.admin.setContributions([{ actor: ROOT, kind: "user-deny", targets: blocked.slice(0, Math.max(listSize, 0)), createdAt: NOW - 100 }]);
+  const targets = blocked.slice(0, Math.max(listSize, 0));
+  runtime.admin.setContributions([{ actor: ROOT, kind: "user-deny", targets, createdAt: NOW - 100 }]);
   const loadMs = performance.now() - t;
   // Reports from followed people about every 7th item.
   for (let i = 0; i < ITEMS; i += 7) {
     for (let r = 0; r < 3; r += 1) runtime.reports.ingest({ reporter: people[(i + r * 11) % people.length], category: "spam", createdAt: NOW }, `user:${authors[i]}`);
   }
-  return { runtime, loadMs };
+  return { runtime, loadMs, targets };
 }
 
 /** @param {any} runtime @param {any[]} viewers */
@@ -153,7 +154,7 @@ if (run("memory")) {
 }
 
 if (run("updates")) {
-  const { runtime } = makeRuntime(LIST);
+  const { runtime, targets } = makeRuntime(LIST);
   const viewers = Array.from({ length: VIEWERS }, (_, v) => makeViewer(v));
   judgeRoom(runtime, viewers); // fill the caches
   const n = ITEMS * VIEWERS;
@@ -169,7 +170,9 @@ if (run("updates")) {
     console.log(`  ${label.padEnd(44)} change ${changeMs.toFixed(1).padStart(6)} ms  re-judge ${fmt(result.ms)}  computed ${String(result.computed).padStart(7)}  changed ${changed}`);
   };
   after("one report about one item", () => runtime.reports.ingest({ reporter: people[999], category: "spam", createdAt: NOW + 1 }, `user:${authors[3]}`));
+  // A list is replaced whole by its newer copy, so the new copy is the old
+  // entries plus one.
   after("one more entry on the operator's list", () =>
-    runtime.admin.upsertContribution({ actor: ROOT, kind: "user-deny", targets: [{ type: "user", pubkey: authors[5] }], createdAt: NOW - 50 }));
+    runtime.admin.upsertContribution({ actor: ROOT, kind: "user-deny", targets: [...targets, { type: "user", pubkey: authors[5] }], createdAt: NOW - 50 }));
   after("nothing (a re-render)", () => {});
 }
