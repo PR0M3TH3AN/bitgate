@@ -256,6 +256,17 @@ toBitvidModeration(decision, { rest }); // the same object back</code></pre>
     <strong>A gate threshold of <code>0</code> means disabled</strong>, not
     "fires on everything" — so zeroing a value is a safe way to switch it off.
   </div>
+
+  <h3>Publishing your own</h3>
+  <p>
+    A policy you publish is a signed Nostr event (<code>bitgate/1</code>):
+    kind 30078 with <code>d</code> = <code>&lt;namespace&gt;:governance:policy:v1</code>,
+    signed by your root key. Readers take your newest copy, and a copy they
+    can't read never brings back an older one. Every field, its default and
+    the test vectors are in
+    <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/governance-lists.md">docs/governance-lists.md</a>,
+    "Policy documents".
+  </p>
 </section>
 
 <section class="container narrow">

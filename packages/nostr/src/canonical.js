@@ -289,6 +289,11 @@ export function decodePolicy(event) {
   if (parsed?.scope !== "policy") {
     return null;
   }
+  // As for every governance document, a scope tag must say what the d says.
+  const scopeTag = getTagValue(event, "scope");
+  if (scopeTag && scopeTag !== "policy") {
+    return null;
+  }
 
   const content = typeof event.content === "string" ? event.content : "";
   if (!content || content.length > MAX_POLICY_BYTES) {

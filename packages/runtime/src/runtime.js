@@ -40,6 +40,7 @@ import {
   eventFields,
   knownEmptyNotices,
   LIST_MAX_FUTURE_SECONDS,
+  parseIdentifier,
   resolveListsRead,
   groupAuthorsByWriteRelay,
   labelsToContributions,
@@ -143,6 +144,9 @@ function deepFreeze(value) {
   return value;
 }
 
+/** @param {NostrEvent} event @returns {string} The d tag's value, or "" */
+const getDTag = (event) => (Array.isArray(event.tags) ? event.tags.find((tag) => Array.isArray(tag) && tag[0] === "d")?.[1] : undefined) ?? "";
+
 export class GovernanceRuntime extends Emitter {
   /** @type {import('./viewer.js').BitViewer | { pubkey: string }} The viewer as given; see {@link GovernanceRuntime#viewer} */
   #viewer = { pubkey: "" };
@@ -159,6 +163,12 @@ export class GovernanceRuntime extends Emitter {
   #viewerCaches = new WeakMap();
   /** @type {Set<string>} */
   #logged;
+  /**
+   * The newest root policy document seen this session, valid or not: an older
+   * copy never replaces it (docs/governance-lists.md, "Policy documents").
+   * @type {{ created_at: number, id: string } | null}
+   */
+  #policyCopy = null;
   /** Finished decisions for requests without a viewer, for the current generation. */
   #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
 
@@ -488,9 +498,10 @@ export class GovernanceRuntime extends Emitter {
         return true;
       }
 
-      const policyDocument = decodePolicy(event);
-      if (policyDocument) {
-        return this.applyRootPolicy(policyDocument, event.pubkey);
+      // A policy document is known by its d, before its content is read: a
+      // newest copy that can't be read still keeps an older one out.
+      if (parseIdentifier(getDTag(event))?.scope === "policy") {
+        return this.#ingestPolicy(event);
       }
 
       const contribution = decodeContribution(event);
@@ -674,6 +685,49 @@ export class GovernanceRuntime extends Emitter {
       this.emit("policy-rejected", { reason: "invalid", publisher, error: String(error) });
       return false;
     }
+  }
+
+  /**
+   * Take a policy document from an event, by the same rules whether the
+   * loader fetched it or the application fed it to {@link ingestEvent}: only
+   * this deployment's namespace, only `v1`, only the root, and never an older
+   * copy than one already seen. The newest copy is the policy even when it is
+   * malformed: then the working policy stays, and an older copy is not used.
+   *
+   * @param {NostrEvent} event - A kind-30078 event whose d names a policy
+   * @returns {boolean}
+   */
+  #ingestPolicy(event) {
+    const publisher = event.pubkey;
+    const parsed = parseIdentifier(getDTag(event));
+    if (parsed?.namespace !== this.namespace) {
+      this.emit("policy-rejected", { reason: "other-namespace", publisher });
+      return false;
+    }
+    if (parsed.version !== "1") {
+      this.emit("policy-rejected", { reason: "unknown-version", publisher });
+      return false;
+    }
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (!root || normalizePubkey(publisher) !== root) {
+      this.emit("policy-rejected", { reason: "not-root", publisher });
+      return false;
+    }
+    const seen = this.#policyCopy;
+    if (seen?.id === event.id) {
+      return true;
+    }
+    if (seen && (event.created_at < seen.created_at || (event.created_at === seen.created_at && event.id > seen.id))) {
+      this.emit("policy-rejected", { reason: "older", publisher });
+      return false;
+    }
+    this.#policyCopy = { created_at: event.created_at, id: event.id };
+    const document = decodePolicy(event);
+    if (!document) {
+      this.emit("policy-rejected", { reason: "invalid", publisher, error: "content is not a policy document" });
+      return false;
+    }
+    return this.applyRootPolicy(document, publisher);
   }
 
   /**
