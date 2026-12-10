@@ -281,6 +281,16 @@ describe("viewer state", () => {
     expect(decision.visibility.effect).toBe("hide");
   });
 
+  it("marks a decision overridable only where the profile and deployment allow it", () => {
+    const snapshot = snapshotWith({ trustedMutes: new Map([[`user:${CREATOR}`, mutesFrom(20)]]) });
+    expect(evaluateTarget(user(CREATOR), snapshot, context()).visibility.overridable).toBe(true);
+    expect(evaluateTarget(user(CREATOR), snapshot, context("strict")).visibility.overridable).toBe(false);
+    expect(
+      evaluateTarget(user(CREATOR), snapshot, { ...context(), enforcement: { allowOverrides: false } }).visibility
+        .overridable,
+    ).toBe(false);
+  });
+
   it("ignores an override naming an unknown effect", () => {
     const viewer = createViewerState({
       overrides: new Map([[`user:${CREATOR}`, /** @type {any} */ ({ visibility: "sideways" })]]),

@@ -7,6 +7,16 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Changed: Show anyway follows the profile
+
+- `decision.visibility.overridable` is now set from the profile's
+  `allowViewerOverride` and the deployment's `enforcement.allowOverrides`.
+  It used to be always `true`.
+- `<bitgate-veil>` offers Show anyway on a `restrict` or a `hide` only when
+  `overridable` is true, and never on a `deny`. Where it's withheld, the veil
+  still says why in one line from `explain()`; `veil.explainWords` words it.
+  On profiles that leave overrides on (the default), nothing changes.
+
 ### Added: the root's policy is saved with its lists
 
 - `persist()` saves the root's policy with the operator's lists, along with

@@ -4,6 +4,8 @@
 // no thresholds, no precedence, no "if reports > n". If one of these needs a
 // number, the number belongs in a policy profile.
 
+import { explain } from "@bitgate/core";
+
 import {
   GovernanceElement,
   defineElement,
@@ -93,6 +95,8 @@ export class GovernanceVeil extends GovernanceElement {
     this.reasonText = {};
     /** @type {Partial<typeof DEFAULT_HELD_TEXT>} Replaces any of the held wording */
     this.heldText = {};
+    /** @type {import('@bitgate/core').ExplanationWords | undefined} Wording for the line shown when Show anyway is withheld */
+    this.explainWords = undefined;
     this._revealed = false;
     this._retrying = false;
   }
@@ -172,15 +176,21 @@ export class GovernanceVeil extends GovernanceElement {
       return;
     }
 
+    // Show anyway only where the profile lets the visitor override, and
+    // never on a deny. Where it's withheld, one line still says why, from
+    // explain(), so there is always a reason even with no reason ids.
+    const canReveal = decision.visibility.overridable !== false && effect !== "deny";
     const reasons = describeReasons(decision, this.reasonText);
-    const reasonLine = reasons.length ? `<p class="reason">${escapeHtml(reasons[0])}</p>` : "";
+    const why = canReveal
+      ? reasons[0]
+      : explain(decision, { action: "view", axis: "visibility", words: this.explainWords }).text;
+    const reasonLine = why ? `<p class="reason" part="reason">${escapeHtml(why)}</p>` : "";
 
-    // A hidden decision the viewer may override renders a disclosure rather
-    // than nothing at all: silently vanishing content is indistinguishable
-    // from a bug, and leaves no way to appeal.
+    // A hidden decision renders a disclosure rather than nothing at all:
+    // silently vanishing content is indistinguishable from a bug, and leaves
+    // no way to appeal.
     const hidden = effect === "hide" || effect === "deny";
     if (hidden && !this._revealed) {
-      const canReveal = decision.visibility.overridable && effect !== "deny";
       this.renderHtml(`
         <div class="veil stack" part="veil">
           <p part="notice">Content hidden</p>
@@ -216,9 +226,13 @@ export class GovernanceVeil extends GovernanceElement {
           blurred
             ? `<div class="controls">
                  ${reasonLine}
-                 <div class="row" style="justify-content:center">
+                 ${
+                   canReveal
+                     ? `<div class="row" style="justify-content:center">
                    <button type="button" id="reveal">Show anyway</button>
-                 </div>
+                 </div>`
+                     : ""
+                 }
                </div>`
             : ""
         }

@@ -637,7 +637,7 @@ so on). An application picks one per decision:
 | `allowlistMiss` | effects | `{}` | When `requireAllowlist` is set and the target isn't on an allow list. |
 | `unreadLists` | effects | the built-in hold | While the operator's lists aren't read yet. |
 | `requireAllowlist` | boolean | `false` | Only what an allow list names passes. |
-| `allowViewerOverride` | boolean | `true` | The viewer may choose "show anyway". |
+| `allowViewerOverride` | boolean | `true` | The viewer may choose "show anyway". Sets `visibility.overridable` on each decision. |
 | `exposeEvidence` | boolean | `false` | Decisions carry who reported or muted. |
 | `bypassHide` | boolean | `false` | This surface declines hides from reports and mutes. |
 | `bypassHideCeiling` | visibility effect | `"restrict"` with `bypassHide` | The most a declined hide still shows as. |

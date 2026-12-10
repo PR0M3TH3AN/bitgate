@@ -189,9 +189,11 @@ if (decision[decision.axis].effect !== "allow") disableReplyButton();</code></pr
   </p>
   <p>
     <code>&lt;bitgate-veil&gt;</code> carries out visibility: a warning line for
-    <code>warn</code>, a blur with Show anyway for <code>restrict</code>,
-    &ldquo;Content hidden&rdquo; for <code>hide</code> and <code>deny</code>
-    (Show anyway only on a hide). Ordering a downranked item lower, turning off
+    <code>warn</code>, a blur for <code>restrict</code>, &ldquo;Content
+    hidden&rdquo; for <code>hide</code> and <code>deny</code>. It offers Show
+    anyway on a blur or a hide only where the profile allows overrides
+    (<code>allowViewerOverride</code>), and never on a deny; where it doesn't,
+    one line from <code>explain()</code> still says why. Ordering a downranked item lower, turning off
     replies, and holding a payment are yours. What each step means for a
     visitor is in
     <a href="https://github.com/PR0M3TH3AN/bitgate/blob/main/docs/effects.md">docs/effects.md</a>.
