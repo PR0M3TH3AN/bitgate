@@ -52,6 +52,9 @@ defineBitGateElements();
 
 function makeRuntime() {
   const runtime = createBitGate({
+    // These tests are about other things; waiting for unread lists is tested
+    // in packages/runtime/test/hold.test.js.
+    holdWhileUnread: false,
     applicationId: "widget-test",
     namespace: "widget",
     transport: createMemoryTransport(),
@@ -383,5 +386,49 @@ describe("<bitgate-status>", () => {
   it("renders no status without a target", () => {
     const status = mount("bitgate-status", { runtime: makeRuntime() });
     expect(status.shadowRoot.querySelector("[part='status']")).toBeNull();
+  });
+});
+
+describe("<bitgate-veil> while the operator's lists are unread", () => {
+  /** @param {number} answers */
+  const heldRuntime = (answers) =>
+    createBitGate({
+      applicationId: "widget-test",
+      namespace: "widget",
+      transport: createMemoryTransport([], { answers }),
+      policy: POLICY,
+      now: () => NOW,
+      root: ROOT,
+      trustUnsignedEvents: true,
+      logger: { info() {}, error() {} },
+    });
+
+  it("says it is waiting, with nothing of the item laid out", () => {
+    const veil = mount("bitgate-veil", { runtime: heldRuntime(2), target: { type: "user", pubkey: CREATOR } });
+    expect(veil.shadowRoot.textContent).toContain("Waiting for the operator's block list");
+    expect(veil.shadowRoot.textContent).not.toContain("Content hidden");
+    expect(veil.shadowRoot.querySelector("slot")).toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).toBeNull();
+    expect(veil.shadowRoot.querySelector("#retry")).toBeNull();
+  });
+
+  it("shows the item once the lists are read", async () => {
+    const runtime = heldRuntime(2);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+    await runtime.loadAdministrativeState();
+    expect(veil.shadowRoot.querySelector("slot")).not.toBeNull();
+  });
+
+  it("says it couldn't reach the list once the read gives up, and retries on request", async () => {
+    const runtime = heldRuntime(1);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR } });
+    await runtime.loadAdministrativeState();
+    expect(veil.shadowRoot.textContent).toContain("Couldn't reach the operator's block list");
+    expect(veil.shadowRoot.querySelector("slot")).toBeNull();
+
+    runtime.transport = createMemoryTransport([], { answers: 2 });
+    veil.shadowRoot.querySelector("#retry").click();
+    expect(veil.shadowRoot.textContent).toContain("Waiting for the operator's block list");
+    await vi.waitFor(() => expect(veil.shadowRoot.querySelector("slot")).not.toBeNull());
   });
 });

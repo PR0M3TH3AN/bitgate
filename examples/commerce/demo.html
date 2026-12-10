@@ -103,6 +103,9 @@
         policy: COMMERCE_POLICY,
         now: () => NOW,
       });
+      // The demo hands in its own lists rather than reading an operator's from
+      // relays, so no list is waiting to be read and nothing is held.
+      runtime.admin.setContributions([]);
 
       function resetRoster() {
         runtime.admin.setRoles({

@@ -168,7 +168,10 @@ holds BitGate's side of them.
       evidence, expired policies, and fail-open/fail-closed choices. Settled:
       conflicting signals (`causes`, `softened`, `notes`, and a block that did
       not apply to a protected person) and unavailable evidence (`stale`).
-      Expired policies and fail-open/fail-closed wait for the fail defaults.
+      Fail-open/fail-closed is settled too: a held item explains as
+      `lists-unread` ("the operator's block list hasn't been read yet"), and
+      the veil says "Waiting…" or "Couldn't reach…". Expired policies are not
+      settled.
 
 ## Priority 6 — Documentation
 
@@ -236,9 +239,15 @@ unchanged.
       at run time.
 - [x] Decide whether `gate.explain(decision)` is pure/local only or may resolve
       additional evidence asynchronously: pure and local.
-- [ ] Decide default fail-open/fail-closed behavior per axis and per action.
-      Settled so far: without a signature check all administrative state is
-      refused, and an allow-only list that cannot be read allows nothing.
+- [x] Decide default fail-open/fail-closed behavior per axis and per action
+      (2026-12-09, the orchestrator for the owner). While an operator list
+      that could hide something is unread, it is held: not shown, no replies,
+      no payment (a profile may open payment). Read means a copy was found, or
+      two or more relays answered and none had one (known empty). An
+      allow-only list unread stays closed, as `lists-unread`. A saved copy
+      applies when relays are down. No signature check means unread, and the
+      console says so. Reports and mutes hold nothing. See the integration
+      guide, "When the operator's lists can't be read".
 - [ ] Decide how policy profile discovery works without creating a centralized
       authority or leaking private application context.
 - [x] Decide whether standalone output is generated from the canonical engine
@@ -443,6 +452,10 @@ The operator's lists (worlds, people, topics, words, items, item makers, shops)
 are built and read by BitPortal and BitUnlock; see `docs/operator-lists.md` and
 NSWP's `docs/backlog/item-allow-and-block-lists.md`.
 
+- [ ] On hold: check that BitFeed's hold rule (`holdWhileUnread`, its
+      docs/access.md) says the same as BitGate's: on by default, and known
+      empty once two or more relays answered with no list. Waits for BitFeed
+      to adopt both; the orchestrator is asking it to.
 - [ ] On hold: **lists for agent skills** (skills allowed, skills blocked, by
   skill or by publisher), the same shape as the item lists. Waits until skills
   have addresses (a Tessera listing's signed coordinate). The owner's ask,

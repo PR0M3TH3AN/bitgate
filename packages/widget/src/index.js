@@ -60,6 +60,7 @@ export {
 
 export {
   DEFAULT_REASON_TEXT,
+  DEFAULT_HELD_TEXT,
   GovernanceReport,
   GovernanceStatus,
   GovernanceVeil,

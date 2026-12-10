@@ -48,6 +48,9 @@ const POLICY = createPolicyDefinition({
 
 const makeRuntime = () => {
   const runtime = createBitGate({
+    // These tests are about other things; waiting for unread lists is tested
+    // in packages/runtime/test/hold.test.js.
+    holdWhileUnread: false,
     applicationId: "app",
     namespace: "app",
     root: ROOT,

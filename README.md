@@ -153,6 +153,14 @@ BitViewer object to decide for that person without changing the runtime, and
 reuse one object for a page of items so its decisions are cached. The older
 `runtime.evaluate(target, { profile })` still works.
 
+**When the lists can't be read.** Not knowing is not allowing. While an
+operator list that could hide something is unread, that thing is held: not
+shown, no replies, no payment, with the reason `lists-unread`. The veil says
+*"Waiting for the operator's block list"*, and *"Couldn't reach…"* with a Retry
+after the relay time limit. A list is read when the root's copy is found, even
+empty, or when two or more relays answered and none had one (known empty). See
+the integration guide, "When the operator's lists can't be read".
+
 **Why: `explain`.** `runtime.explain({ item, action: "reply" })` (or
 `explain(decision)` from `@bitgate/core`) answers "why can't I reply?" for the
 axis that action reads: the effect, the reasons that caused it, what softened

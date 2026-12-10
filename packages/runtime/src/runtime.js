@@ -23,6 +23,7 @@ import {
   CANONICAL_KIND,
   CONTACT_LIST_KIND,
   LEGACY_KIND,
+  LEGACY_IDENTIFIERS as LEGACY_LIST_KINDS,
   MUTE_LIST_KIND,
   RELAY_LIST_KIND,
   REPORT_KIND,
@@ -36,6 +37,7 @@ import {
   decodeRelayList,
   decodeReport,
   decodeRoles,
+  encodeNpub,
   eventFields,
   groupAuthorsByWriteRelay,
   labelsToContributions,
@@ -71,6 +73,40 @@ const LEGACY_IDENTIFIERS = [
   "bitvid:admin:community-sources",
 ];
 
+/** A copy dated more than this far ahead of the clock is not taken as read. */
+const DATED_AHEAD_SECONDS = 600;
+
+/**
+ * @param {{ created_at?: number }} event
+ * @param {number} now - unix seconds; 0 means no clock, so nothing is ahead
+ */
+function isDatedAhead(event, now) {
+  return now > 0 && Number(event?.created_at) > now + DATED_AHEAD_SECONDS;
+}
+
+/**
+ * Which operator list an event claims to be a copy of, read from its kind and
+ * `d` alone: a copy that fails to verify or decode still names its list.
+ * @param {any} event
+ * @param {string} namespace
+ * @returns {string | undefined}
+ */
+function listKindOf(event, namespace) {
+  const d = Array.isArray(event?.tags) ? event.tags.find((tag) => tag?.[0] === "d")?.[1] : undefined;
+  if (typeof d !== "string") return undefined;
+  if (event.kind === CANONICAL_KIND) {
+    const prefix = `${namespace}:governance:`;
+    if (!d.startsWith(prefix) || !d.endsWith(":v1")) return undefined;
+    const scope = d.slice(prefix.length, -3);
+    return LIST_KINDS.includes(scope) ? scope : undefined;
+  }
+  if (event.kind === LEGACY_KIND) {
+    const kind = /** @type {Record<string, string>} */ (LEGACY_LIST_KINDS)[d];
+    return kind && LIST_KINDS.includes(kind) ? kind : undefined;
+  }
+  return undefined;
+}
+
 /** Maximum administrative events accepted from one query. */
 const DEFAULT_ADMIN_LIMIT = 500;
 import { createMemoryStorage, createNullSigner, storageKey } from "./interfaces.js";
@@ -78,6 +114,7 @@ import { readViewer } from "./viewer.js";
 import { itemKey, itemTargets } from "./request.js";
 import {
   GovernanceAdminStore,
+  LIST_KINDS,
   OverrideStore,
   PolicyStore,
   ReportStore,
@@ -153,6 +190,8 @@ export class GovernanceRuntime extends Emitter {
    * @type {WeakMap<object, { generation: number, snapshot: GovernanceSnapshot, viewerState: ViewerState, decisions: Map<string, any> }>}
    */
   #viewerCaches = new WeakMap();
+  /** @type {Set<string>} */
+  #logged;
   /** Finished decisions for requests without a viewer, for the current generation. */
   #requestCache = { generation: -1, decisions: /** @type {Map<string, any>} */ (new Map()) };
 
@@ -176,6 +215,10 @@ export class GovernanceRuntime extends Emitter {
    * @param {number} [options.maxCachedDecisions] - Ceiling on cached decisions
    * @param {number} [options.maxReportTargets] - Ceiling on targets held by the report store
    * @param {number} [options.maxMuteLists] - Ceiling on mute lists held
+   * @param {boolean} [options.holdWhileUnread] - Hold what an unread operator
+   *   list could hide (default true). Not knowing is not allowing.
+   * @param {Pick<Console, "info" | "error">} [options.logger] - Where the two
+   *   console messages about the operator's lists go (default `console`)
    */
   constructor({
     applicationId,
@@ -194,6 +237,8 @@ export class GovernanceRuntime extends Emitter {
     maxCachedDecisions = 5_000,
     maxReportTargets = 20_000,
     maxMuteLists = 5_000,
+    holdWhileUnread = true,
+    logger = globalThis.console,
   }) {
     super();
 
@@ -212,6 +257,21 @@ export class GovernanceRuntime extends Emitter {
     this.now = now ?? (() => 0);
     this.chunkSize = chunkSize;
     this.schemaVersion = "v1";
+
+    // While an operator list that could hide something is unread, that thing
+    // is held: not shown, no replies, no payment. See listsState.
+    this.holdWhileUnread = holdWhileUnread !== false;
+    this.logger = logger;
+    /**
+     * Where the operator's lists stand: `"waiting"` until a load has finished,
+     * `"read"` once every list is read (found, known empty, or supplied), and
+     * `"unreachable"` when a load finished, within the relay time limit, with
+     * some list still unread. Held items stay held either way.
+     * @type {"waiting" | "read" | "unreachable"}
+     */
+    this.listsState = "waiting";
+    /** @type {Set<string>} Console messages already given, so each is given once. */
+    this.#logged = new Set();
 
     // Verification is injected: signature checking needs a crypto library, and
     // forcing one into this package would make it unusable where the host
@@ -472,6 +532,7 @@ export class GovernanceRuntime extends Emitter {
           return false;
         }
         this.admin.upsertContribution(contribution);
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -483,6 +544,7 @@ export class GovernanceRuntime extends Emitter {
           return false;
         }
         this.admin.upsertContribution(contribution);
+        this.#markRootListRead(event, contribution.kind);
         return true;
       }
     }
@@ -506,6 +568,29 @@ export class GovernanceRuntime extends Emitter {
 
     this.diagnostics.unknownEvents += 1;
     return false;
+  }
+
+  /**
+   * A list the root published counts as read once a readable copy is in hand,
+   * empty or not, unless it is dated more than ten minutes ahead.
+   * @param {NostrEvent} event
+   * @param {string} kind
+   */
+  #markRootListRead(event, kind) {
+    if (this.#isRootAuthored(event) && !isDatedAhead(event, this.now())) {
+      this.admin.markListsRead([kind], "read");
+    }
+  }
+
+  /**
+   * Log a console message once per runtime.
+   * @param {"info" | "error"} level
+   * @param {string} message
+   */
+  #logOnce(level, message) {
+    if (this.#logged.has(message)) return;
+    this.#logged.add(message);
+    this.logger?.[level]?.(message);
   }
 
   /**
@@ -641,6 +726,7 @@ export class GovernanceRuntime extends Emitter {
         protectedActors: this.admin.authority.protectedActors,
       },
       contributions: this.admin.contributions,
+      listsRead: Array.from(this.admin.listsRead.entries()),
     });
 
     if (this.viewerPubkey) {
@@ -685,7 +771,12 @@ export class GovernanceRuntime extends Emitter {
         this.admin.setRoles({ ...admin.authority, root: this.configuredRoot || cachedRoot });
       }
       if (Array.isArray(admin.contributions)) {
-        this.admin.setContributions(admin.contributions);
+        // A saved copy restores exactly the lists that were read when it was
+        // saved; one saved before this was recorded restores none, so they
+        // wait for a load rather than being taken as read.
+        this.admin.setContributions(admin.contributions, {
+          read: Array.isArray(admin.listsRead) ? admin.listsRead : [],
+        });
       }
       restored = true;
     }
@@ -799,11 +890,25 @@ export class GovernanceRuntime extends Emitter {
       legacyFilter.authors = authors;
     }
 
+    const ingestAllowed = Boolean(this.verifySignature || this.trustUnsignedEvents);
+    if (!ingestAllowed && this.holdWhileUnread) {
+      this.#logOnce(
+        "error",
+        "BitGate: no signature check is set, so the operator's lists can't be read and everything from strangers waits. " +
+          "Pass `verifySignature` to createBitGate (or, for local tests only, `trustUnsignedEvents: true`).",
+      );
+    }
+
+    /** @type {Set<string>} Relays that answered with an end of stored results. */
+    const answered = new Set();
     let events;
     try {
-      events = await this.transport.list([canonicalFilter, legacyFilter]);
+      events = await this.transport.list([canonicalFilter, legacyFilter], {
+        onAnswer: (/** @type {string} */ relay) => answered.add(String(relay)),
+      });
     } catch (error) {
       this.stale = true;
+      this.#settleListsState();
       this.emit("stale", { reason: "relay-unreachable", error: String(error) });
       throw error;
     }
@@ -813,14 +918,47 @@ export class GovernanceRuntime extends Emitter {
       this.ingestEvent(event, { verified: true });
     }
 
+    // Known empty: two or more relays answered with an end of results and
+    // none had a copy of the root's list. A copy that is there but unreadable,
+    // or dated ahead, keeps the list unread; so does a single answer.
+    const root = this.configuredRoot || this.admin.authority.root;
+    if (root && ingestAllowed && answered.size >= 2) {
+      const present = new Set();
+      for (const event of events) {
+        if (normalizePubkey(event?.pubkey ?? "") !== root) continue;
+        const kind = listKindOf(event, this.namespace);
+        if (kind) present.add(kind);
+      }
+      const empty = LIST_KINDS.filter((kind) => !present.has(kind) && !this.admin.listsRead.has(kind));
+      if (empty.length) {
+        this.admin.markListsRead(empty, "known-empty");
+        if (empty.some((kind) => kind.endsWith("-deny"))) {
+          this.#logOnce(
+            "info",
+            `No block list published for ${encodeNpub(root)}; showing everyone. Publish one with \`bitgate lists new\`.`,
+          );
+        }
+      }
+    }
+
     this.stale = false;
     this.lastLoadedAt = this.now();
+    this.#settleListsState();
 
     if (persistAfter) {
       await this.persist();
     }
 
     return effective.length;
+  }
+
+  /** Set listsState after a load finished or failed, and say so if it moved. */
+  #settleListsState() {
+    const next = this.admin.unreadLists().size ? "unreachable" : "read";
+    if (next !== this.listsState) {
+      this.listsState = next;
+      this.emit("change", { source: "lists" });
+    }
   }
 
   /**
@@ -1265,6 +1403,11 @@ export class GovernanceRuntime extends Emitter {
       reports: this.reports.toRecordMap(),
       trustedMutes: this.mutes.toRecordMap(),
     };
+    // No root means no operator, so no list to wait for.
+    if (this.holdWhileUnread && (this.configuredRoot || this.admin.authority.root)) {
+      const unread = this.admin.unreadLists();
+      if (unread.size) this.cachedSnapshot.unread = unread;
+    }
     return this.cachedSnapshot;
   }
 

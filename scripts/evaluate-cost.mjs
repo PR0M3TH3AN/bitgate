@@ -42,6 +42,9 @@ function makeRuntime() {
     policy: POLICY,
     now: () => NOW,
   });
+  // The operator's lists as read (here, handed in empty), as on a page after
+  // its first load; a held page would measure the hold instead.
+  runtime.admin.setContributions([]);
   runtime.setViewer({ pubkey: VIEWER, follows: FOLLOWS });
   for (let i = 0; i < ITEMS; i += 3) {
     runtime.reports.ingest({ reporter: FOLLOWS[i % FOLLOWS.length], category: "spam", createdAt: NOW }, `user:${hex(i, 5)}`);

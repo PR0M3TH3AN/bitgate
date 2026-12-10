@@ -110,6 +110,7 @@ export const policy = createPolicyDefinition({
 | `disabled` | Turn governance off for this surface, with a reason |
 | `reports` / `mutes` | Category thresholds |
 | `muteWindowSeconds` | Ignore mutes older than this |
+| `unreadLists` | Effects while an operator list that could hide the target is unread (default: hide, no replies, no payment). Leave `transaction` out to keep payment open |
 
 ### Threshold gates
 
@@ -147,6 +148,58 @@ follow the same injection pattern. In-memory versions ship for testing:
 ```js
 import { createMemoryTransport, createMemoryStorage } from "@bitgate/runtime";
 ```
+
+`list` takes an `onAnswer(relay)` option: call it once for each relay that
+answers with an end of stored results (EOSE). BitGate's relay transport does.
+That is how BitGate tells "two relays answered and none has the list" (known
+empty) from "nobody answered". A transport that never calls it leaves an
+operator's unpublished lists unread, so strangers stay held (next section). The
+memory transport answers as two relays; `createMemoryTransport(events,
+{ answers: 1 })` answers as one, and `{ answers: 0 }` as none.
+
+### When the operator's lists can't be read
+
+Not knowing is not allowing. While an operator list that could hide something
+is unread, that thing is **held**: not shown, no replies, no payment. Held is
+not blocked; the reason is `lists-unread`, and it lifts once the list is read.
+
+- **What is held:** anything that is neither the operator's own (protected) nor
+  explicitly on the operator's allow list. A person waits for the people block
+  list; a note for the notes and people block lists; anything with an address
+  for the address and people block lists. A block already known stands on its
+  own.
+- **What "read" means:** the root's copy was found and can be read, even
+  empty. Or **known empty**: two or more relays answered and none had the
+  root's copy. The console then says once: *"No block list published for
+  npub1…; showing everyone. Publish one with `bitgate lists new`."* It holds
+  when no relay answered, only one did, a copy can't be read, or a copy is
+  dated more than ten minutes ahead. Someone else's list under the same name
+  reads nothing.
+- **How long:** the read uses the relay time limit (8 s by default).
+  `runtime.listsState` is `"waiting"` until a load ends, then `"read"`, or
+  `"unreachable"` while anything is still unread. Held items stay held either
+  way.
+- **What a visitor sees** in `<bitgate-veil>`: no blank space, one line,
+  *"Waiting for the operator's block list"*, and after the time limit,
+  *"Couldn't reach the operator's block list"* with a Retry button.
+  `veil.heldText` replaces the wording (`DEFAULT_HELD_TEXT`).
+- **Payment** is closed while unread. A profile opens it with
+  `unreadLists: { visibility: "hide", interaction: "deny" }`.
+- **Allowlist mode** (`requireAllowlist`): while the allow list is unread, the
+  reason is `lists-unread` (category `allow-list`), not `allowlist-miss`. It
+  stays closed either way.
+- **Relays down, saved copy in hand:** the saved lists apply and nothing waits.
+  `explain` says `stale: true`. A known-empty answer is saved too, so the next
+  load is instant. A copy saved before this release records nothing as read,
+  so it waits for one load.
+- **No signature check:** administrative lists can't be read without
+  `verifySignature` (or `trustUnsignedEvents: true`, for local tests only), so
+  everything waits. The console names the missing setting.
+- **Reports and mutes** don't hold anything. Counts start at zero, and an item
+  may blur later when reports arrive.
+- **Handing in state yourself:** `runtime.admin.setContributions(list)` counts
+  as every list read. `holdWhileUnread: false` on `createBitGate` turns holding
+  off.
 
 ## 5. Wire the pipeline
 
@@ -330,6 +383,11 @@ locally: `python3 -m http.server 8000` and then `http://localhost:8000/`, or any
 static server. In this repository, `npm run dev:site` serves the site at
 `http://localhost:4174`. (Checked 2026-12-09 with Chrome 158, Firefox 161 and
 Playwright's WebKit.)
+
+**Never loading the operator's lists.** Strangers are held until the lists are
+read. Call `loadAdministrativeState()` (the provider does), or hand the state in
+with `admin.setContributions`. If nothing ever shows, check
+`runtime.listsState` and the console.
 
 **Assuming an allowlist implies trust.** Being allowed to publish grants no
 trust, no moderator authority, and no immunity from personal blocks. The two

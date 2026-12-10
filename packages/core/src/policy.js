@@ -57,6 +57,14 @@ export function effectSeverity(dimension, effect) {
 }
 
 /**
+ * What a target is held to while an operator list that could hide it is
+ * unread: not shown, no replies, and no payment. Not knowing is not allowing.
+ * A profile replaces it with `unreadLists`; leaving `transaction` out opens
+ * payment while the lists are unread.
+ */
+export const UNREAD_LISTS_EFFECTS = Object.freeze({ visibility: "hide", interaction: "deny", transaction: "deny" });
+
+/**
  * Return the more severe of two effects in the same dimension.
  * @param {"ranking"|"visibility"|"interaction"|"transaction"} dimension
  * @param {string} a
@@ -98,6 +106,7 @@ export function maxEffect(dimension, a, b) {
  * @property {DimensionEffects} [administrativeDeny] - Applied on admin/community denial
  * @property {DimensionEffects} [viewerBlock] - Applied when the viewer personally blocks
  * @property {DimensionEffects} [allowlistMiss] - Applied when allowlist mode is on and the target misses
+ * @property {DimensionEffects} [unreadLists] - Applied while an operator list that could hide the target (or, in allowlist mode, admit it) is unread. Defaults to `UNREAD_LISTS_EFFECTS`
  * @property {boolean} [requireAllowlist] - Whether allowlist misses are enforced on this surface
  * @property {boolean} [allowViewerOverride] - Whether viewer overrides may soften a decision
  * @property {boolean} [exposeEvidence] - Whether the consumer may surface evidence detail
@@ -305,6 +314,10 @@ export function normalizePolicyProfile(profile) {
       throw new Error(`${location}: muteWindowSeconds must be >= 0`);
     }
     normalized.muteWindowSeconds = Math.floor(window);
+  }
+
+  if (profile.unreadLists !== undefined) {
+    normalized.unreadLists = normalizeDimensionEffects(profile.unreadLists, location);
   }
 
   const actionAxes = normalizeActionAxes(profile.actionAxes, location);

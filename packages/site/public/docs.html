@@ -191,6 +191,22 @@ replyButton.title = why.text;
     action reads, and what softened it. It fetches nothing. The reason ids are
     stable; the English is a default you can replace.
   </p>
+  <h3>Before the lists are read</h3>
+  <p>
+    Not knowing is not allowing. Until the operator's block lists are read, a
+    stranger's item is held: <code>&lt;bitgate-veil&gt;</code> shows one line,
+    &ldquo;Waiting for the operator's block list&rdquo;, and leaves no blank
+    space. If the relays don't answer within the time limit it says
+    &ldquo;Couldn't reach the operator's block list&rdquo; and offers Retry.
+    Payment waits too. The operator's own items and those on the allow list
+    show at once.
+  </p>
+  <p>
+    A list is read when the operator's copy is found, even an empty one, or
+    when two or more relays answered and none had one. In that case the console
+    says so once and everyone is shown. To have no one blocked, publish your
+    lists empty with <code>bitgate lists new</code>.
+  </p>
 </section>
 
 <section class="container narrow">

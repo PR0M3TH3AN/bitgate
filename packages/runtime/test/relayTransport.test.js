@@ -188,6 +188,19 @@ describe("list", () => {
     expect(await pending).toHaveLength(1);
   });
 
+  it("names each relay that answered, so a list no relay answered for stays unread", async () => {
+    const transport = makeTransport(["wss://one.example", "wss://two.example"], { listTimeout: 20 });
+    sockets.forEach((socket) => socket.open());
+    const answered = [];
+
+    const pending = transport.list([{ kinds: [1] }], { onAnswer: (relay) => answered.push(relay) });
+    const id = sockets[0].sentOf("REQ")[0][1];
+    sockets[1].deliver(["EOSE", id]);
+
+    await pending;
+    expect(answered).toEqual(["wss://two.example"]);
+  });
+
   it("deduplicates events served by more than one relay", async () => {
     const transport = makeTransport(["wss://one.example", "wss://two.example"]);
     sockets.forEach((socket) => socket.open());
