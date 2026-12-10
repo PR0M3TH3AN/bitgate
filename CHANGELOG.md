@@ -7,6 +7,15 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Docs: BitGate as a policy engine
+
+- The README now leads with the general framing (what is permitted, given an
+  actor, an object, a surface and evidence) and a "Not just moderation"
+  section with two runnable examples that aren't moderation:
+  `examples/access-gate.mjs` (a members-only thread) and
+  `examples/transaction-gate.mjs` (tips held on scam reports), pinned by
+  `tests/policy-examples.test.js`.
+
 ### Added: when lists disagree, explain() says so
 
 - New reason `allow-overruled`: a note on a decision where a block and an

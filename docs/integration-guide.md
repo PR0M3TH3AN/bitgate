@@ -513,3 +513,6 @@ const { passed, mismatches } = runConformanceCase(fixture, policy);
 Expectations are partial — assert the dimensions your case is about and stay
 silent about the rest. See `fixtures/bitvid/cases/` for the shape and
 `examples/commerce/test/proof-of-fit.test.js` for a full application suite.
+`tests/policy-examples.test.js` pins two small examples by running them and
+checking their output: an access gate (`examples/access-gate.mjs`) and a
+transaction gate (`examples/transaction-gate.mjs`).
