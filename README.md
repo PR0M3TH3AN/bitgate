@@ -376,6 +376,7 @@ npm install
 npm run lint          # reference guard + typecheck
 npm test              # unit + conformance
 npm run build         # .d.ts for every package + the widget bundle
+npm run check:consumer  # after a build: install the packed packages into a clean project and use them
 ```
 
 The widget bundle is **not** committed. Build it from source and self-host the

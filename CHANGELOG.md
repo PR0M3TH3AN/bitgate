@@ -7,6 +7,24 @@ public API changes with it.
 
 ## [Unreleased]
 
+### Fixed: runtime's published types no longer need Node's typings
+
+- `createRelayTransport`'s `WebSocketImpl` option was typed `typeof WebSocket`,
+  which the published `.d.ts` spelled out through `undici-types`. A
+  TypeScript application without `@types/node` failed to type-check against
+  `@bitgate/runtime`. It is now a small `RelaySocketConstructor` type naming
+  only what the transport uses; a browser's `WebSocket`, Node's and `ws` all
+  fit.
+
+### Added: a clean-consumer check
+
+- `npm run check:consumer` packs every public package, installs the tarballs
+  into a fresh project outside the repository, imports every `exports` path
+  (each must resolve inside that project), runs a signed round trip through
+  `createBitGate` and `verifyEvent`, type-checks a TypeScript file against
+  the shipped `.d.ts` files, and imports the standalone `bitgate.js` by a
+  relative path. CI runs it.
+
 ### Changed: Show anyway follows the profile
 
 - `decision.visibility.overridable` is now set from the profile's

@@ -29,8 +29,13 @@ Requires Node >= 22. Install with `npm ci` (or `npm install`).
 - Run `npm run typecheck` for types only.
 - Run `npm run build:types`, `npm run build:widget`, `npm run build:standalone`,
   or `npm run build` for everything including the site.
-- CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`, and
-  `npm run build:types` on Node 22 — match that locally before pushing.
+- Run `npm run check:consumer` after `build:types` and `build:standalone`: it
+  packs the public packages, installs them into a clean project outside the
+  repository, imports every export path, type-checks against the shipped
+  `.d.ts` files, and imports the standalone `bitgate.js`.
+- CI (`.github/workflows/ci.yml`) runs `npm run lint`, `npm test`,
+  `npm run build:types`, `npm run build:standalone` and `npm run check:consumer`
+  on Node 22 — match that locally before pushing.
 
 ## Conventions
 
