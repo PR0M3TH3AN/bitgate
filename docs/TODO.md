@@ -220,16 +220,16 @@ Open:
 - [x] Add unit tests for canonical decision-axis independence, stable reason
       codes, legacy verdict mapping, policy precedence, and explainability.
       Precedence across policies: `packages/runtime/test/policy-layers.test.js`.
-- [ ] Add tests for signed policy verification, malformed policies, unknown
+- [x] Add tests for signed policy verification, malformed policies, unknown
       schema versions, expired policies, and ambiguous evidence. Refused and
       malformed root policies are tested (`packages/runtime/test/runtime.test.js`,
       `tests/vectors/policies.test.js`, `packages/runtime/test/saved-policy.test.js`);
       policies don't expire, so there is no expiry to test. Ambiguous evidence
       (the orchestrator, 2026-12-10) is signed signals about one target that
       disagree or repeat; pinned in `packages/runtime/test/ambiguous-evidence.test.js`.
-      Two parts wait on a decision: `explain()` naming an allow that a block
-      overruled, and a live (`ingestEvent`) tie between same-second copies of
-      a list going to the lowest id rather than the later arrival.
+      Both parts the orchestrator asked to change are built: `explain()`
+      names an allow a block overruled (`allow-overruled`), and live copies
+      of a list tie to the lowest id (2026-12-10).
 - [x] Add browser integration tests for the standalone `bitgate.js` artifact
       from vanilla HTML: `npm run check:browser` (`scripts/check-browser.mjs`),
       headless Chrome, both `bitgate.js` files, in CI (2026-12-10).

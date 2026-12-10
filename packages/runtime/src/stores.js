@@ -137,7 +137,9 @@ export class GovernanceAdminStore extends Emitter {
    *
    * Replacement is by (actor, kind) because a contribution list is itself a
    * replaceable document: a moderator's newest deny list supersedes their
-   * previous one rather than accumulating with it.
+   * previous one rather than accumulating with it. Two copies with the same
+   * `createdAt` resolve to the lowest `eventId`, as NIP-01 says and as a
+   * load does, so arrival order never decides.
    *
    * @param {Contribution} contribution
    */
@@ -150,7 +152,17 @@ export class GovernanceAdminStore extends Emitter {
     );
     if (index >= 0) {
       const existing = this.contributions[index];
-      if ((existing.createdAt ?? 0) > (contribution.createdAt ?? 0)) {
+      const existingAt = existing.createdAt ?? 0;
+      const incomingAt = contribution.createdAt ?? 0;
+      if (existingAt > incomingAt) {
+        return;
+      }
+      if (
+        existingAt === incomingAt &&
+        typeof existing.eventId === "string" &&
+        typeof contribution.eventId === "string" &&
+        contribution.eventId > existing.eventId
+      ) {
         return;
       }
       this.contributions[index] = contribution;
