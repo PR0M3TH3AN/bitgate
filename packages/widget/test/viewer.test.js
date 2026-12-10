@@ -45,6 +45,20 @@ const POLICY = createPolicyDefinition({
       reports: { spam: { restrict: 1 } },
       mutes: {},
     },
+    sealedHide: {
+      name: "sealedHide",
+      administrativeDeny: { visibility: "hide", interaction: "deny" },
+      allowViewerOverride: false,
+      reports: {},
+      mutes: {},
+    },
+    sealedBlur: {
+      name: "sealedBlur",
+      administrativeDeny: { visibility: "restrict", interaction: "deny" },
+      allowViewerOverride: false,
+      reports: {},
+      mutes: {},
+    },
   },
 });
 
@@ -235,6 +249,44 @@ describe("<bitgate-veil>", () => {
 
     expect(veil.shadowRoot.querySelector(".blurred")).not.toBeNull();
     expect(veil.shadowRoot.textContent).not.toContain("Content hidden");
+  });
+
+  it("offers Show anyway on a blur where the profile allows overrides", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "detail" });
+    expect(veil.shadowRoot.querySelector(".blurred")).not.toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).not.toBeNull();
+  });
+
+  it("withholds Show anyway on a blur where the profile turns overrides off, and still says why", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedBlur" });
+    expect(veil.shadowRoot.querySelector(".blurred")).not.toBeNull();
+    expect(veil.shadowRoot.querySelector("#reveal")).toBeNull();
+    const line = veil.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "";
+    expect(line).toMatch(/^Shown blurred because /);
+  });
+
+  it("withholds Show anyway on a hide where the profile turns overrides off, and still says why", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const open = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "feed" });
+    expect(open.shadowRoot.querySelector("#reveal")).not.toBeNull();
+    const sealed = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedHide" });
+    expect(sealed.shadowRoot.textContent).toContain("Content hidden");
+    expect(sealed.shadowRoot.querySelector("#reveal")).toBeNull();
+    expect(sealed.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "").toMatch(/^Hidden because /);
+  });
+
+  it("words the withheld line with explainWords when the app sets them", () => {
+    const runtime = makeRuntime();
+    denyCreator(runtime);
+    const veil = mount("bitgate-veil", { runtime, target: { type: "user", pubkey: CREATOR }, profile: "sealedBlur" });
+    veil.explainWords = { effects: { visibility: { restrict: "Covered" } } };
+    veil.render();
+    expect(veil.shadowRoot.querySelector('[part="reason"]')?.textContent ?? "").toMatch(/^Covered/);
   });
 
   it("re-renders when governance state changes", () => {

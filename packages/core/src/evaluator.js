@@ -304,6 +304,10 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   const decision = createNeutralDecision({ key, target, includeTransaction });
   decision.policyProfile = profile.name;
   decision.policyVersion = policy.version;
+  // Whether the visitor may reveal or soften this decision: off when the
+  // profile or the deployment turns viewer overrides off.
+  decision.visibility.overridable =
+    context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
   decision.evaluatedAt = now;
 
   // Fingerprinting walks the whole snapshot, so a caller evaluating many
@@ -513,10 +517,7 @@ export function evaluateTarget(target, snapshot, context = { surface: "default" 
   //    decision that actually exists. Overrides may only soften, never
   //    escalate, and never reach a non-overridable decision.
   const override = viewer.overrides?.get(key);
-  const overridesAllowed =
-    context.enforcement?.allowOverrides !== false && profile.allowViewerOverride !== false;
-
-  if (override && overridesAllowed && decision.visibility.overridable) {
+  if (override && decision.visibility.overridable) {
     const requested = override.visibility;
     if (effectSeverity("visibility", requested) >= 0) {
       const isSoftening =

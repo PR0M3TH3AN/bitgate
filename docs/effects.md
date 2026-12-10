@@ -30,7 +30,7 @@ for a few trusted reports or mutes.
 | --- | --- | --- |
 | `allow` | Shown as it is. | Shows the item. |
 | `warn` | Shown, with a one-line warning. | Shows the item and, below it, the first reason in words ("Reported by enough people you follow"). |
-| `restrict` | Blurred until the visitor chooses to see it. | Blurs the item, with the reason and a **Show anyway** button. |
+| `restrict` | Blurred; the visitor can choose to see it where the profile allows. | Blurs the item, with the reason, and **Show anyway** when `visibility.overridable` is true. |
 | `hide` | Not shown; a short notice stands in its place. | "Content hidden", the reason, and **Show anyway** when `visibility.overridable` is true. The item isn't laid out. |
 | `deny` | Not shown, with no way to reveal it on this page. | "Content hidden" and the reason, with no button. |
 
@@ -39,6 +39,11 @@ for a few trusted reports or mutes.
   "Waiting for the operator's block list", then "Couldn't reach the operator's
   block list" with **Retry**, never "Content hidden", and offers no
   **Show anyway**. The item shows once the lists are read.
+- **Show anyway** is offered only where `visibility.overridable` is true: the
+  profile's `allowViewerOverride` and the deployment's
+  `enforcement.allowOverrides` are both on (the default). Where it's withheld,
+  the veil still says why in one line, from `explain()` ("Shown blurred
+  because …", "Hidden because …"); set `veil.explainWords` to word it.
 - **Show anyway** reveals the item on this page for this visitor, and the veil
   fires `revealed`. A viewer's override saved with `runtime.overrides` lowers
   the decision itself (reason `viewer-override`), and only on a profile with

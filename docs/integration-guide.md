@@ -125,7 +125,7 @@ restrict, downrank, an interaction or transaction deny), and which of them
 | `administrativeDeny` | Effects applied when the target is administratively denied |
 | `viewerBlock` | Effects applied when the viewer personally blocks |
 | `requireAllowlist` / `allowlistMiss` | Enforce an allowlist on this surface |
-| `allowViewerOverride` | Whether a viewer may soften a decision |
+| `allowViewerOverride` | Whether a viewer may soften a decision. Sets `visibility.overridable`; `<bitgate-veil>` offers Show anyway only when it's true |
 | `exposeEvidence` | Whether contributor pubkeys reach the consumer |
 | `bypassHide` / `bypassHideCeiling` | Cap a hide on discovery surfaces |
 | `disabled` | Turn governance off for this surface, with a reason |
