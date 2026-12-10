@@ -44,6 +44,8 @@ export {
 
 export {
   BASE_STYLES,
+  THEME_DEFAULTS,
+  themeVar,
   GovernanceElement,
   canRegisterElements,
   defineElement,
