@@ -464,3 +464,9 @@ node scripts/build-characterization-corpus.mjs
 ## License
 
 MIT. See [`LICENSE`](LICENSE) and, for where the code came from, [`docs/license-and-provenance.md`](docs/license-and-provenance.md).
+
+## Public site usage
+
+BitPulse counts visible visits to the official landing and documentation pages by default.
+Use the on-page switch to turn this off in the current browser. Global Privacy Control and Do Not Track
+also disable counting. Only fixed page and counter categories are sent, without account or content IDs.
