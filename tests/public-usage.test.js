@@ -12,6 +12,7 @@ it("runs only on official public pages, never on the demo or a mirror", () => {
     ["index", "/", "landing"], ["docs", "/docs", "docs"], ["demo", "/demo", undefined],
   ]) {
     const html = read(prefix + page + ".html");
+    expect(html.includes('id="usage-sharing"')).toBe(Boolean(surface));
     expect(html.includes('src="/assets/usage.js"')).toBe(Boolean(surface));
     expect(html.includes('src="/assets/public-usage.js"')).toBe(Boolean(surface));
     const calls = [];
