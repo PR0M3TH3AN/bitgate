@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "**": false, "main": true } },
   "buildCommand": "npm run build:widget && npm run build:site",
   "outputDirectory": "packages/site/dist",
   "cleanUrls": true,
